@@ -93,13 +93,41 @@ def command_copilot(
         "resources_total": len(resources),
     }
 
-    answer = (
-        f"Active live incidents: {len(incidents)} "
-        f"(Critical: {by_prio['critical']}, High: {by_prio['high']}, Medium: {by_prio['medium']}, Low: {by_prio['low']}). "
-        f"Unclaimed Critical: {len(unclaimed_crit)}"
-        + (f" [{', '.join(unclaimed_ids)}]" if unclaimed_crit else "")
-        + f". Pending four-eyes approvals: {pending_approvals}. Resources tracked: {len(resources)}."
-    )
+    q_low = body.question.lower()
+    if any(k in q_low for k in ("who are you", "what are you", "help", "what can you")):
+        answer = (
+            "I am CrisisSense Command Copilot (grounded strictly in live database records). "
+            f"Currently tracking {len(incidents)} active live incidents "
+            f"(Critical: {by_prio['critical']}, High: {by_prio['high']}, Medium: {by_prio['medium']}, Low: {by_prio['low']}), "
+            f"{pending_approvals} pending approvals, and {len(resources)} tracked resources."
+        )
+    elif any(k in q_low for k in ("flood", "fire", "cyclone", "collapse", "medical", "trapped", "earthquake")):
+        matched = [
+            i for i in incidents
+            if i.category.lower() in q_low or any(w in q_low for w in (i.category.lower(),))
+        ]
+        if matched:
+            top = ", ".join(f"[{m.id[:8]}] {m.current_priority.upper()} {m.category} ({m.region or 'IN'})" for m in matched[:5])
+            answer = f"Found {len(matched)} matching active incident(s): {top}."
+        else:
+            answer = (
+                f"No active live incidents match '{body.question.strip()}' right now "
+                f"(total active live incidents: {len(incidents)})."
+            )
+    elif any(k in q_low for k in ("resource", "shelter", "hospital", "boat", "ambulance")):
+        if resources:
+            top_r = ", ".join(f"{r.name} ({r.type}: {r.availability}, cap {r.capacity})" for r in resources[:5])
+            answer = f"Tracked resources ({len(resources)}): {top_r}."
+        else:
+            answer = "No resources are currently registered in the live database."
+    else:
+        answer = (
+            f"Active live incidents: {len(incidents)} "
+            f"(Critical: {by_prio['critical']}, High: {by_prio['high']}, Medium: {by_prio['medium']}, Low: {by_prio['low']}). "
+            f"Unclaimed Critical: {len(unclaimed_crit)}"
+            + (f" [{', '.join(unclaimed_ids)}]" if unclaimed_crit else "")
+            + f". Pending four-eyes approvals: {pending_approvals}. Resources tracked: {len(resources)}."
+        )
     provider = "deterministic:db_grounded"
 
     if settings.gemini_api_key:
