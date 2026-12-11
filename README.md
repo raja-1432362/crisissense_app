@@ -87,9 +87,10 @@ flowchart LR
 | **Automated Frontend Tests** | **14 / 14 passing** | `vitest run` (`frontend/src/__tests__/`) |
 | **Static Analysis & Typecheck** | **0 errors** | `ruff check`, `mypy app`, `pyright`, `tsc --noEmit` |
 | **Dependency & Security Scans** | **Passing in CI** | `pip-audit`, `npm audit --omit=dev --audit-level=critical` |
-| **Core Multilingual Recall** | **100% (1.0)** | Calibrated 11-case EN/HI/BN/Banglish core set (`trust_eval.py`) |
-| **Expanded Benchmark Splits** | **54 Held-Out / 50 Dev / 104 All** | `data/eval-heldout.json`, `data/eval-dev.json` (`TrustPage.tsx`) |
-| **PII & Injection Guard** | **Aadhaar, PAN, UPI, +91, Email, URL, `<script>`** | Redacted pre-LLM & pre-storage (`test_trust_and_security_guard.py`) |
+| **Core Multilingual Recall** | **100% (1.0) · 0.125 ms p50** | Calibrated 11-case EN/HI/BN/Banglish core set (`backend/app/services/trust_eval.py`) |
+| **Expanded Benchmark Splits** | **100% Cat. Acc · 55% Offline Crit. Recall (54 Held-Out)** | `data/eval-heldout.json` (54), `data/eval-dev.json` (50), `104` total (`docs/EVALUATION.md`) |
+| **PII & Injection Guard** | **0 PII leaks · 0 injection bypasses (104/104)** | Aadhaar, PAN, UPI, +91, Email, URL, `<script>` redacted pre-LLM (`test_trust_and_security_guard.py`) |
+| **Location-Gated Dedupe** | **0 unsafe merges (104/104)** | Coordinates + Haversine proximity required before merge (`services/dedupe.py`) |
 | **Double-Booking & Four-Eyes** | **DB-enforced** | Partial unique index on active `TeamAssignment` + 403 self-approval block |
 | **Bundle Efficiency** | **26.25 kB (`8.21 kB` gzip) entry** | Route-level `React.lazy` + `react`/`leaflet`/`firebase` vendor chunks |
 
@@ -118,10 +119,12 @@ flowchart LR
 
 ## Documentation
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Mermaid system topology, modular FastAPI route layer, offline IndexedDB outbox, and SHA-256 audit chain.
+- [docs/API.md](docs/API.md) — Complete REST API reference (`/api/v1/*`), capability receipts, four-eyes ops, and Swagger docs.
+- [docs/EVALUATION.md](docs/EVALUATION.md) — `core` (11), `heldout` (54), `dev` (50), and `all` (104) evaluation methodology, confusion matrices, and safety metrics.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Render, Vercel, and Docker deployment guide with environment variable reference.
 - [SECURITY.md](SECURITY.md) — Threat matrix, PII redaction, CORS/CSP headers, and prompt-injection isolation.
 - [docs/TECHNICAL_AUDIT_AND_PRODUCTION_REPORT.md](docs/TECHNICAL_AUDIT_AND_PRODUCTION_REPORT.md) — Complete system audit & production-readiness assessment.
-- [docs/SPEC_GAP_ANALYSIS.md](docs/SPEC_GAP_ANALYSIS.md) — Honest A/B/C/D classification against the 40-section specification.
-- [docs/FINAL_DELIVERY_AND_ACCEPTANCE.md](docs/FINAL_DELIVERY_AND_ACCEPTANCE.md) — Final delivery summary and known limitations.
+- [docs/SPEC_GAP_ANALYSIS.md](docs/SPEC_GAP_ANALYSIS.md) — Honest A/B/C/D classification against the specification.
 - [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) — SRS acceptance traceability and offline verification checklist.
-- [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) — Accessibility controls and keyboard navigation notes.
 - [LICENSE](LICENSE) — MIT License.
