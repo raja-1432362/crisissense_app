@@ -364,6 +364,20 @@ export default function ControlPage() {
                     <button type="button" onClick={() => controlNight('reset')} className="border border-white/25 px-3 py-1.5 text-[12px]">
                       Reset
                     </button>
+                    {auth.role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiFetch('/admin/seed-demo', { method: 'POST' });
+                          setSim(false);
+                          await loadQueue();
+                          setMsg('Loaded All-India demo incidents, resources, advisories & evacuation.');
+                        }}
+                        className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1.5 text-[12px] hover:bg-[#AFDDFF] hover:text-black transition-colors"
+                      >
+                        Load Demo Data
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

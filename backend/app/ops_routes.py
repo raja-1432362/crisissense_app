@@ -53,6 +53,7 @@ from .schemas import (
     ReportUpdateIn,
 )
 from .security import report_token
+from .seed import seed_demo
 from .services.audit import add_audit
 from .services.lifecycle import check_transition
 from .services.night_sim import control_night
@@ -768,6 +769,15 @@ def post_night_simulation(
     steps = int(body.get("steps", 1))
     speed = body.get("speed")
     return control_night(db, action=action, steps=steps, speed=int(speed) if speed is not None else None)
+
+
+@ops_router.post("/admin/seed-demo")
+def admin_seed_demo(user: User = Depends(require("admin")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """On-demand demo data loader for staging/evaluation without enabling CRISISSENSE_DEMO=1."""
+    seed_demo(db)
+    add_audit(db, user.username, "demo.seeded", "system", "seed_demo")
+    db.commit()
+    return {"ok": True}
 
 
 @ops_router.get("/trust/evaluate")
