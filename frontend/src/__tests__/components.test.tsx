@@ -7,6 +7,8 @@ import LandingPage from '../pages/LandingPage';
 
 vi.mock('../lib/api', () => ({
   api: vi.fn().mockResolvedValue({}),
+  apiFetch: vi.fn().mockResolvedValue({}),
+  getAuth: () => ({ token: null, user: null, role: null }),
 }));
 
 describe('CrisisSense UI & Accessibility', () => {

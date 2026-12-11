@@ -1,6 +1,7 @@
-import { Menu, Shield, X } from 'lucide-react';
+import { Menu, MessageSquare, Shield, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { apiFetch, getAuth } from '../lib/api';
 
 const NAV_ITEMS = [
   { number: '01', label: 'CITIZEN_REPORT', path: '/report', delay: '350ms' },
@@ -11,7 +12,12 @@ const NAV_ITEMS = [
 
 export function TopNav({ absolute = true }: { absolute?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatQ, setChatQ] = useState('');
+  const [chatErr, setChatErr] = useState('');
+  const [chatHistory, setChatHistory] = useState<{ q: string; a: string }[]>([]);
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const auth = getAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -92,6 +98,14 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
           <span className="font-manrope bg-[#AFDDFF] rounded-[3px] px-[5px] py-[2px] text-black text-[13px] leading-[15.6px]">
             SRS_V1.1_READY
           </span>
+          <button
+            type="button"
+            onClick={() => setChatOpen((v) => !v)}
+            className="ml-2 border border-[#AFDDFF]/70 text-[#AFDDFF] px-2.5 py-1 font-manrope text-[12px] flex items-center gap-1.5 hover:bg-[#AFDDFF] hover:text-black transition-colors"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            AI Chat
+          </button>
         </div>
 
         <button
@@ -186,6 +200,82 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
           </div>
         </div>
       </div>
+
+      {chatOpen && (
+        <div className="fixed bottom-5 right-5 z-50 w-[min(400px,92vw)] border border-[#AFDDFF] bg-black p-4 space-y-3 shadow-2xl">
+          <div className="flex items-center justify-between border-b border-white/15 pb-2">
+            <span className="font-manrope text-[#AFDDFF] text-[12px]">[ AI_COMMAND_COPILOT // LIVE_DB ]</span>
+            <button type="button" onClick={() => setChatOpen(false)} className="text-[11px] border border-white/25 px-2 py-0.5 text-white">
+              Close
+            </button>
+          </div>
+          {!auth.token ? (
+            <div className="space-y-2">
+              <p className="font-manrope text-[12px] text-white/70">
+                Sign in as an authorized operator/admin in the Control Room to query live incidents with AI Command Copilot.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatOpen(false);
+                  navigate('/control');
+                }}
+                className="bg-[#AFDDFF] text-black px-3 py-1.5 font-manrope text-[12px]"
+              >
+                Go to Control Room Sign-In
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="max-h-56 overflow-y-auto space-y-2">
+                {chatHistory.length === 0 ? (
+                  <p className="font-manrope text-[12px] text-white/50">
+                    Ask about unclaimed criticals, active incidents, or resource readiness.
+                  </p>
+                ) : (
+                  chatHistory.map((c, idx) => (
+                    <div key={idx} className="border border-white/15 p-2.5 space-y-1">
+                      <div className="font-manrope text-[11px] text-[#AFDDFF]">Q: {c.q}</div>
+                      <div className="font-manrope text-[12px] text-white whitespace-pre-wrap">{c.a}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+              {chatErr && <p className="font-manrope text-[11px] text-red-400">{chatErr}</p>}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!chatQ.trim()) return;
+                  const q = chatQ;
+                  setChatQ('');
+                  setChatErr('');
+                  try {
+                    const res = await apiFetch<{ answer: string }>('/command/chat', {
+                      method: 'POST',
+                      body: JSON.stringify({ question: q }),
+                    });
+                    setChatHistory((h) => [...h, { q, a: res.answer }]);
+                  } catch (err) {
+                    setChatErr(err instanceof Error ? err.message : 'Copilot unavailable');
+                  }
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={chatQ}
+                  onChange={(e) => setChatQ(e.target.value)}
+                  placeholder="Ask Command Copilot..."
+                  className="flex-1 bg-black border border-white/25 px-2.5 py-1.5 text-[12px] text-white"
+                />
+                <button type="submit" className="bg-[#AFDDFF] text-black px-3 py-1.5 text-[12px]">
+                  Ask
+                </button>
+              </form>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
