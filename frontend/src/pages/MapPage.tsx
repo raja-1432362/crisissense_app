@@ -55,7 +55,10 @@ export default function MapPage() {
   };
 
   useEffect(() => {
-    if (auth.token) load();
+    if (!auth.token) return;
+    load();
+    const id = setInterval(load, 8000);
+    return () => clearInterval(id);
   }, [auth.token, showSim]);
 
   useEffect(() => {
@@ -148,18 +151,20 @@ export default function MapPage() {
         circle.on('click', () => setSelected(i));
         circle.bindTooltip(`${i.priority.toUpperCase()} · ${i.category} (${i.location.label || 'Approx area'})`);
         circle.addTo(layer);
-      } else {
-        const marker = L.circleMarker([i.location.lat, i.location.lon], {
-          radius: 8,
-          color: '#000',
-          weight: 1.5,
-          fillColor: color,
-          fillOpacity: 0.95,
-        });
-        marker.on('click', () => setSelected(i));
-        marker.bindTooltip(`${i.priority.toUpperCase()} · ${i.category} (${i.location.label || 'Confirmed'})`);
-        marker.addTo(layer);
       }
+      const isCrit = i.priority === 'critical';
+      const symbol = isCrit ? '!' : i.priority === 'high' ? '▲' : '●';
+      const bg = isCrit ? '#ef4444' : i.priority === 'high' ? '#f59e0b' : i.priority === 'medium' ? '#0284c7' : '#64748b';
+      const icon = L.divIcon({
+        className: '',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        html: `<div class="cs-alert-pin ${isCrit ? 'cs-alert-critical' : ''}" style="width:28px;height:28px;background:${bg};">${symbol}</div>`,
+      });
+      const marker = L.marker([i.location.lat, i.location.lon], { icon });
+      marker.on('click', () => setSelected(i));
+      marker.bindTooltip(`${i.priority.toUpperCase()} · ${i.category} (${i.location.label || 'Confirmed'})`);
+      marker.addTo(layer);
     }
   }, [items]);
 
@@ -296,7 +301,19 @@ export default function MapPage() {
       {!auth.token ? (
         <StaffLoginCard onSuccess={() => setAuth(getAuth())} />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3 font-manrope text-[12px]">
+            <span className="border border-white/20 px-3 py-1 bg-black">
+              Plotted: <strong className="text-[#AFDDFF]">{items.filter((i) => i.location?.lat != null && i.location?.lon != null).length}</strong>
+            </span>
+            <span className="border border-red-500/40 px-3 py-1 bg-black text-red-400">
+              Red Alerts (Critical): <strong>{items.filter((i) => i.priority === 'critical' && i.location?.lat != null).length}</strong>
+            </span>
+            <span className="border border-white/20 px-3 py-1 bg-black text-white/70">
+              Withheld (no coordinates): <strong>{items.filter((i) => i.location?.lat == null || i.location?.lon == null).length}</strong>
+            </span>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 border border-white/20 p-2 bg-black">
             <div
               ref={mapElRef}
@@ -345,6 +362,7 @@ export default function MapPage() {
                 ))
               )}
             </div>
+          </div>
           </div>
         </div>
       )}
