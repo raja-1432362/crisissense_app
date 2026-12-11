@@ -82,11 +82,12 @@ def command_copilot(
     )
     resources = db.execute(select(Resource)).scalars().all()
 
-    facts = {
+    unclaimed_ids = [i.id[:8] for i in unclaimed_crit[:5]]
+    facts: dict[str, Any] = {
         "active_incidents": len(incidents),
         "by_priority": by_prio,
         "unclaimed_critical_count": len(unclaimed_crit),
-        "unclaimed_critical_ids": [i.id[:8] for i in unclaimed_crit[:5]],
+        "unclaimed_critical_ids": unclaimed_ids,
         "pending_four_eyes_approvals": pending_approvals,
         "resources_total": len(resources),
     }
@@ -95,7 +96,7 @@ def command_copilot(
         f"Active live incidents: {len(incidents)} "
         f"(Critical: {by_prio['critical']}, High: {by_prio['high']}, Medium: {by_prio['medium']}, Low: {by_prio['low']}). "
         f"Unclaimed Critical: {len(unclaimed_crit)}"
-        + (f" [{', '.join(facts['unclaimed_critical_ids'])}]" if unclaimed_crit else "")
+        + (f" [{', '.join(unclaimed_ids)}]" if unclaimed_crit else "")
         + f". Pending four-eyes approvals: {pending_approvals}. Resources tracked: {len(resources)}."
     )
     provider = "deterministic:db_grounded"

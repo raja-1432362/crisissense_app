@@ -18,7 +18,8 @@ def get_mongo_db() -> Database[dict[str, Any]] | None:
     if not settings.mongo_uri:
         return None
     try:
-        if _client is None:
+        active = _client
+        if active is None:
             kwargs: dict[str, Any] = {"serverSelectionTimeoutMS": 3000}
             try:
                 import certifi
@@ -29,7 +30,8 @@ def get_mongo_db() -> Database[dict[str, Any]] | None:
             client: MongoClient[dict[str, Any]] = MongoClient(settings.mongo_uri, **kwargs)
             client.admin.command("ping")
             _client = client
-        return _client[settings.mongo_db]
+            active = client
+        return active[settings.mongo_db]
     except Exception as exc:
         log.warning("MongoDB unavailable (%s); continuing with primary store", exc)
         return None
