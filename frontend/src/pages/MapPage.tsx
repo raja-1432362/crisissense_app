@@ -59,10 +59,12 @@ export default function MapPage() {
       center: [22.5, 79.0],
       zoom: 5,
       zoomControl: true,
+      preferCanvas: true,
     });
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 18,
+      updateWhenIdle: true,
     }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     const userLayer = L.layerGroup().addTo(map);
