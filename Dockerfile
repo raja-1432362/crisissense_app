@@ -21,10 +21,10 @@ RUN pip install -r backend/requirements.txt
 COPY backend backend
 COPY --from=web-build /web/dist frontend/dist
 COPY data data
-RUN useradd -m app && mkdir -p /srv/media && chown -R app /srv/media
+RUN useradd -m app && mkdir -p /srv/media /srv/db && chown -R app /srv/media /srv/db
 USER app
 WORKDIR /srv/backend
-ENV WEB_DIR=/srv/frontend/dist DATA_DIR=/srv/data MEDIA_DIR=/srv/media
+ENV WEB_DIR=/srv/frontend/dist DATA_DIR=/srv/data MEDIA_DIR=/srv/media DATABASE_URL=sqlite:////srv/db/crisissense.db
 EXPOSE 8080
 # Cloud Run / Render / Railway compatible: listens on $PORT (default 8080)
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
