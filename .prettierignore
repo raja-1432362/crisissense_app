@@ -1,0 +1,6 @@
+dist
+node_modules
+.venv
+*.db
+media
+package-lock.json
