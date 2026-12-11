@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .api import router
 from .auth_routes import auth_router
+from .command_routes import command_router
 from .config import settings
 from .db import Base, SessionLocal, engine
 from .ops_routes import ops_router
@@ -35,6 +36,7 @@ app = FastAPI(title="CrisisSense API", version="1.1.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(auth_router)
 app.include_router(ops_router)
+app.include_router(command_router)
 
 
 @app.middleware("http")

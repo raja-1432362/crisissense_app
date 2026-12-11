@@ -1,4 +1,4 @@
-import { CheckCircle2, LogOut, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, CloudRain, FileText, LogOut, MessageSquare, Send, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PageShell } from '../components/PageShell';
 import { StaffLoginCard } from '../components/StaffLoginCard';
@@ -59,7 +59,7 @@ interface HandoverItem {
 
 export default function ControlPage() {
   const [auth, setAuthState] = useState(getAuth());
-  const [tab, setTab] = useState<'queue' | 'approvals' | 'handovers' | 'resources'>('queue');
+  const [tab, setTab] = useState<'queue' | 'copilot' | 'sms' | 'approvals' | 'handovers' | 'resources'>('queue');
   const [sim, setSim] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -76,6 +76,12 @@ export default function ControlPage() {
   const [hoSummary, setHoSummary] = useState('');
   const [resources, setResources] = useState<{ id: string; name: string; type: string; availability: string; capacity: number | null; source: string; stale: boolean }[]>([]);
   const [nightSim, setNightSim] = useState<{ cursor: number; total: number; currentClockIst: string; phase: string; speed: number; playing: boolean; completed: boolean } | null>(null);
+  const [weather, setWeather] = useState<{ label: string; temperature_c: number | null; wind_kmh: number | null; precipitation_mm: number | null; source: string } | null>(null);
+  const [sitrep, setSitrep] = useState<string | null>(null);
+  const [chatQ, setChatQ] = useState('');
+  const [chatHistory, setChatHistory] = useState<{ q: string; a: string; provider: string }[]>([]);
+  const [smsSender, setSmsSender] = useState('+919876543210');
+  const [smsBody, setSmsBody] = useState('');
 
   const refreshAuth = () => setAuthState(getAuth());
 
@@ -108,9 +114,12 @@ export default function ControlPage() {
 
   useEffect(() => {
     if (!auth.token) return;
+    apiFetch<typeof weather>('/weather?lat=22.07&lon=88.07&label=Coastal%20IN').then(setWeather).catch(() => {});
     if (tab === 'queue') {
       loadQueue();
       apiFetch<typeof nightSim>('/simulate-night').then(setNightSim).catch(() => {});
+      const id = setInterval(loadQueue, 6000);
+      return () => clearInterval(id);
     }
     if (tab === 'approvals') apiFetch<{ items: ApprovalItem[] }>('/approvals?status=pending').then((r) => setApprovals(r.items)).catch(() => {});
     if (tab === 'handovers') apiFetch<{ items: HandoverItem[] }>('/handovers').then((r) => setHandovers(r.items)).catch(() => {});
@@ -181,9 +190,72 @@ export default function ControlPage() {
         <StaffLoginCard onSuccess={refreshAuth} />
       ) : (
         <>
+          {/* KPI Strip + Weather + SitRep */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+            <div className="border border-white/20 p-4 bg-black">
+              <span className="font-manrope text-[11px] text-white/50 block">ACTIVE_QUEUE</span>
+              <strong className="font-graphik text-[26px] text-white">{items.length}</strong>
+            </div>
+            <div className="border border-red-500/40 p-4 bg-black">
+              <span className="font-manrope text-[11px] text-red-400 block">CRITICAL_SLA_15M</span>
+              <strong className="font-graphik text-[26px] text-red-400">
+                {items.filter((i) => i.priority === 'critical').length}
+              </strong>
+            </div>
+            <div className="border border-white/20 p-4 bg-black">
+              <span className="font-manrope text-[11px] text-white/50 block">NEEDS_VERIFY</span>
+              <strong className="font-graphik text-[26px] text-[#AFDDFF]">
+                {items.filter((i) => i.needs_human_verification).length}
+              </strong>
+            </div>
+            <div className="border border-white/20 p-4 bg-black">
+              <span className="font-manrope text-[11px] text-white/50 flex items-center gap-1">
+                <CloudRain className="w-3.5 h-3.5 text-[#AFDDFF]" /> {weather?.label || 'WEATHER'}
+              </span>
+              <strong className="font-manrope text-[14px] text-white mt-1 block">
+                {weather?.temperature_c != null
+                  ? `${weather.temperature_c}°C · ${weather.wind_kmh} km/h`
+                  : weather?.source || 'loading...'}
+              </strong>
+            </div>
+            <div className="border border-[#AFDDFF]/40 p-4 bg-black flex items-center justify-center">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await apiFetch<{ text: string }>('/sitrep', { method: 'POST' });
+                  setSitrep(res.text);
+                }}
+                className="w-full bg-[#AFDDFF] hover:bg-[#c8e8ff] text-black font-manrope text-[12px] uppercase py-2 px-3 flex items-center justify-center gap-1.5"
+              >
+                <FileText className="w-4 h-4" /> Generate SitRep
+              </button>
+            </div>
+          </div>
+
+          {sitrep && (
+            <div className="border border-[#AFDDFF] bg-black p-5 mb-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-manrope text-[#AFDDFF] text-[13px]">[ SITUATION_REPORT // BRIEFING ]</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(sitrep)}
+                    className="border border-[#AFDDFF] text-[#AFDDFF] px-2.5 py-1 text-[11px]"
+                  >
+                    Copy
+                  </button>
+                  <button type="button" onClick={() => setSitrep(null)} className="border border-white/25 px-2.5 py-1 text-[11px]">
+                    Close
+                  </button>
+                </div>
+              </div>
+              <pre className="font-mono text-[12px] text-white/90 whitespace-pre-wrap leading-[18px]">{sitrep}</pre>
+            </div>
+          )}
+
           {/* Tabs */}
           <div className="flex flex-wrap gap-2 mb-6 border-b border-white/15 pb-4">
-            {(['queue', 'approvals', 'handovers', 'resources'] as const).map((t) => (
+            {(['queue', 'copilot', 'sms', 'approvals', 'handovers', 'resources'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -480,6 +552,89 @@ export default function ControlPage() {
               </div>
             </div>
             </div>
+          )}
+
+          {tab === 'copilot' && (
+            <div className="border border-white/20 p-6 bg-black space-y-4">
+              <div className="flex items-center gap-2 text-[#AFDDFF] font-manrope text-[13px]">
+                <MessageSquare className="w-4 h-4" />
+                <span>[ AI_COMMAND_COPILOT // DB_GROUNDED ]</span>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!chatQ.trim()) return;
+                  const res = await apiFetch<{ answer: string; provider: string }>('/command/chat', {
+                    method: 'POST',
+                    body: JSON.stringify({ question: chatQ }),
+                  });
+                  setChatHistory((prev) => [{ q: chatQ, a: res.answer, provider: res.provider }, ...prev]);
+                  setChatQ('');
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={chatQ}
+                  onChange={(e) => setChatQ(e.target.value)}
+                  placeholder="Ask about active criticals, unclaimed incidents, or resources..."
+                  className="flex-1 bg-black border border-white/25 px-3 py-2 text-[13px] text-white"
+                />
+                <button type="submit" className="bg-[#AFDDFF] text-black px-4 py-2 text-[13px] flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5" /> Ask
+                </button>
+              </form>
+              <div className="space-y-3">
+                {chatHistory.map((c, idx) => (
+                  <div key={idx} className="border border-white/15 p-4 space-y-1">
+                    <div className="font-manrope text-[12px] text-[#AFDDFF]">Q: {c.q}</div>
+                    <div className="font-manrope text-[13px] text-white">{c.a}</div>
+                    <div className="font-manrope text-[11px] text-white/40">Source: {c.provider}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'sms' && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await apiFetch<{ receipt_ref: string }>('/sms-gateway', {
+                  method: 'POST',
+                  body: JSON.stringify({ sender: smsSender, body: smsBody }),
+                });
+                setSmsBody('');
+                setMsg(`SMS ingested into triage pipeline (${res.receipt_ref}).`);
+                setTab('queue');
+              }}
+              className="border border-white/20 p-6 bg-black max-w-[540px] space-y-4"
+            >
+              <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ SMS_GATEWAY_INTAKE ]</span>
+              <div>
+                <label className="block font-manrope text-[12px] text-white/70 mb-1">Sender Phone (masked on ingest)</label>
+                <input
+                  type="text"
+                  value={smsSender}
+                  onChange={(e) => setSmsSender(e.target.value)}
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[13px]"
+                />
+              </div>
+              <div>
+                <label className="block font-manrope text-[12px] text-white/70 mb-1">SMS Text</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={smsBody}
+                  onChange={(e) => setSmsBody(e.target.value)}
+                  placeholder="e.g. Haldia embankment water rising, 4 people trapped"
+                  className="w-full bg-black border border-white/25 p-3 text-[13px]"
+                />
+              </div>
+              <button type="submit" className="bg-[#AFDDFF] text-black px-4 py-2 text-[13px]">
+                Ingest SMS Report
+              </button>
+            </form>
           )}
 
           {tab === 'approvals' && (

@@ -62,3 +62,18 @@ def test_firebase_auth_requires_project_id_and_verifies_token(client, monkeypatc
     ok = client.post("/api/v1/auth/firebase", json={"id_token": "x" * 30, "mode": "citizen"})
     assert ok.status_code == 200
     assert ok.json()["role"] == "citizen" and ok.json()["token"]
+
+
+def test_command_copilot_sitrep_and_sms_gateway(client, operator):
+    sms = client.post(
+        "/api/v1/sms-gateway",
+        headers=operator,
+        json={"sender": "+919876543210", "body": "Haldia flood water rising, 4 people trapped", "place_id": "haldia"},
+    )
+    assert sms.status_code == 201 and sms.json()["receipt_ref"].startswith("CS-")
+
+    chat = client.post("/api/v1/command/chat", headers=operator, json={"question": "How many critical incidents?"})
+    assert chat.status_code == 200 and chat.json()["facts"]["active_incidents"] >= 1
+
+    rep = client.post("/api/v1/sitrep", headers=operator)
+    assert rep.status_code == 200 and "SITUATION REPORT" in rep.json()["text"]
