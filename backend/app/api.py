@@ -29,6 +29,7 @@ from .models import (
     Report,
     ReportUpdate,
     Resource,
+    ResourceAllocation,
     SimulationRun,
     User,
     VerificationRun,
@@ -507,6 +508,87 @@ def adjust_resource(
     add_audit(db, user.username, "resource.adjusted", "resource", r.id, detail={"capacity": r.capacity, "availability": r.availability})
     db.commit()
     return {"id": r.id, "capacity": r.capacity, "availability": r.availability}
+
+
+@router.get("/resources/allocations")
+def list_allocations(user: User = Depends(require("operator", "coordinator", "supervisor", "admin", "auditor")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    rows = db.execute(select(ResourceAllocation).order_by(ResourceAllocation.created_at.desc()).limit(100)).scalars().all()
+    return {
+        "items": [
+            {
+                "id": a.id,
+                "resource_id": a.resource_id,
+                "incident_id": a.incident_id,
+                "requested_qty": a.requested_qty,
+                "confirmed_qty": a.confirmed_qty,
+                "status": a.status,
+                "requested_by": a.requested_by,
+                "approved_by": a.approved_by,
+                "reason": a.reason,
+                "created_at": _iso(a.created_at),
+            }
+            for a in rows
+        ]
+    }
+
+
+@router.post("/resources/allocate", status_code=201)
+def reserve_resource(body: dict[str, Any], user: User = Depends(require("operator", "coordinator", "supervisor", "admin")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    resource_id = str(body.get("resource_id") or "")
+    incident_id = str(body.get("incident_id") or "")
+    qty = int(body.get("requested_qty") or 0)
+    reason = str(body.get("reason") or "").strip()
+    if qty <= 0 or len(reason) < 5:
+        raise HTTPException(422, "requested_qty > 0 and reason (min 5 chars) required")
+    r = db.get(Resource, resource_id)
+    if not r:
+        raise HTTPException(404, "Resource not found")
+    inc = db.get(Incident, incident_id)
+    if not inc or inc.is_simulated:
+        raise HTTPException(404, "Live incident not found")
+    if r.capacity is not None and r.capacity < qty:
+        raise HTTPException(409, f"Insufficient capacity ({r.capacity} available, {qty} requested)")
+    alloc = ResourceAllocation(
+        resource_id=r.id,
+        incident_id=inc.id,
+        requested_qty=qty,
+        status="reserved",
+        requested_by=user.username,
+        reason=reason,
+    )
+    db.add(alloc)
+    db.flush()
+    add_audit(db, user.username, "resource.reserved", "allocation", alloc.id, reason=reason, detail={"resource_id": r.id, "incident_id": inc.id, "qty": qty})
+    db.commit()
+    return {"id": alloc.id, "status": alloc.status, "requested_qty": alloc.requested_qty}
+
+
+@router.post("/resources/allocations/{alloc_id}/approve")
+def approve_allocation(alloc_id: str, body: dict[str, Any], user: User = Depends(require("coordinator", "supervisor", "admin")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    alloc = db.get(ResourceAllocation, alloc_id)
+    if not alloc:
+        raise HTTPException(404, "Allocation not found")
+    if alloc.status != "reserved":
+        raise HTTPException(409, f"Allocation is already {alloc.status}")
+    if alloc.requested_by == user.username:
+        raise HTTPException(403, "Four-eyes rule: approver must differ from requester")
+    confirmed = int(body.get("confirmed_qty") or alloc.requested_qty)
+    r = db.get(Resource, alloc.resource_id)
+    if not r:
+        raise HTTPException(404, "Resource not found")
+    if r.capacity is not None:
+        if r.capacity < confirmed:
+            raise HTTPException(409, f"Insufficient capacity ({r.capacity} remaining)")
+        r.capacity -= confirmed
+        if r.capacity == 0:
+            r.availability = "full"
+    alloc.confirmed_qty = confirmed
+    alloc.status = "approved"
+    alloc.approved_by = user.username
+    alloc.approved_at = datetime.now(UTC)
+    add_audit(db, user.username, "resource.allocation_approved", "allocation", alloc.id, detail={"confirmed_qty": confirmed})
+    db.commit()
+    return {"id": alloc.id, "status": alloc.status, "confirmed_qty": alloc.confirmed_qty}
 
 
 # ---- audit, simulation, quality ---------------------------------------------------------------

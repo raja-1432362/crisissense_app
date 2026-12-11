@@ -1,0 +1,12 @@
+# CrisisSense // India — Final Delivery & Acceptance Summary (Part 29)
+
+1. **Repository Audit Summary:** See [SPEC_GAP_ANALYSIS.md](SPEC_GAP_ANALYSIS.md) and [TECHNICAL_AUDIT_AND_PRODUCTION_REPORT.md](TECHNICAL_AUDIT_AND_PRODUCTION_REPORT.md).
+2. **Architecture:** React 18 + TypeScript + Vite + Tailwind CSS (`frontend/`) → FastAPI REST + BackgroundTasks + SSE (`backend/app/`) → SQLAlchemy (`sqlite` default, PostgreSQL/PostGIS via `DATABASE_URL`) + optional MongoDB Atlas mirroring (`mongo_store.py`) + Gemini 2.5 Flash with rules fallback + Esri/MapTiler Leaflet GIS.
+3. **Key Implemented Modules:**
+   - **Citizen Intake & Offline Sync:** `POST /api/v1/reports`, IndexedDB outbox (`outbox.ts`), network-first `sw.js` (`cs-shell-v2`), `gTTS` multilingual read-aloud, interactive click-to-pin map (`LocationPickerMap.tsx`).
+   - **Security Guard & RBAC:** Aadhaar/PAN/UPI/`+91` phone/email/URL redaction, XSS/prompt-injection isolation, Firebase Google + Email Auth, 30-min session TTL, admin TOTP MFA, break-glass elevation, four-eyes approvals, SHA-256 hash-chained audit logs (`SECURITY.md`).
+   - **Incident Lifecycle & Four-Eyes Team Assignments:** Legal status transitions (`services/lifecycle.py`), `propose → approve → acknowledged → en_route → on_site → completed/cancelled` (`team_routes.py`), DB partial unique index preventing double-booking.
+   - **Transaction-Safe Resource Allocation:** `POST /api/v1/resources/allocate` & four-eyes `POST /api/v1/resources/allocations/{id}/approve` (`ResourceAllocation` in `models.py` / `api.py`).
+   - **Control Room, Map, Advisories & Trust Center:** Search/filter queue, floating `AI Chat` drawer (`/command/chat`), `SitRep`, 24h analytics + CSV export, multilingual advisories (`/advisories`), Esri `ROAD`/`SAT`/`TOPO` map + Shelters overlay, `Held-Out (54)`/`Dev (50)`/`All (104)` Trust eval splits.
+4. **Automated Verification:** `67` backend pytest tests + `14` frontend Vitest tests + `ruff` + `mypy`/`pyright` + `tsc --noEmit` + `vite build` + `pip-audit` + `npm audit` passing in GitHub Actions CI.
+5. **Known Limitations (Not Yet Institutional Production-Ready):** Live SSE subscription in Control Room (UI polls every 6s), Alembic migrations, PostgreSQL/PostGIS production deployment, Redis rate limiting/job queue, outbound SMS/FCM carrier workers, ClamAV malware scanning, PDF/XLSX export, and formal load/penetration/DPDP institutional review.

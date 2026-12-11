@@ -475,3 +475,20 @@ class TeamAssignment(Base):
     last_update_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
     last_update_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_update_source: Mapped[str | None] = mapped_column(String(24), nullable=True)  # control_room|manual_checkin
+
+
+class ResourceAllocation(Base):
+    """Transaction-safe resource reservation -> approval -> consumption record (spec §13)."""
+
+    __tablename__ = "resource_allocations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    resource_id: Mapped[str] = mapped_column(ForeignKey("resources.id"), index=True)
+    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id"), index=True)
+    requested_qty: Mapped[int] = mapped_column(Integer)
+    confirmed_qty: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="reserved", index=True)  # reserved|approved|consumed|cancelled
+    requested_by: Mapped[str] = mapped_column(String(80))
+    approved_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    reason: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

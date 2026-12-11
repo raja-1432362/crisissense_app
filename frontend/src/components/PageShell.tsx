@@ -46,6 +46,13 @@ export function PageShell({
 
         {children}
       </main>
+
+      <footer className="relative z-10 border-t border-white/15 px-5 md:px-[35px] py-4 font-manrope text-[11px] text-white/55 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          This is a decision-support prototype, not a real emergency service. All AI rankings and resource plans require human operator verification and never auto-dispatch.
+        </span>
+        <span className="text-[#AFDDFF]/80">CRISISSENSE // IN</span>
+      </footer>
     </div>
   );
 }
