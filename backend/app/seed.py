@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Resource, ResponseTeam, User
+from .models import Advisory, EvacuationRequest, Incident, Location, Report, Resource, ResponseTeam, User
 from .security import hash_password, new_mfa_secret
 
 DEMO_USERS = [
@@ -42,18 +42,111 @@ def seed_demo(db: Session) -> None:
         create_user(db, u, p, r, scope_region=reg, scope_agency=ag)
     now = datetime.now(UTC)
     db.add_all([
-        Resource(type="shelter", name="DEMO Relief Shelter A", lat=22.07, lon=88.07, capacity=150, availability="available",
+        Resource(type="shelter", name="DEMO Relief Shelter A (Haldia)", lat=22.07, lon=88.07, capacity=150, availability="available",
                  source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=now - timedelta(hours=2)),
-        Resource(type="hospital", name="DEMO Hospital B", lat=22.57, lon=88.36, capacity=40, availability="limited",
+        Resource(type="hospital", name="DEMO Hospital B (Kolkata)", lat=22.57, lon=88.36, capacity=40, availability="limited",
                  source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=now - timedelta(hours=70)),
-        Resource(type="boat", name="DEMO Rescue Boat C", lat=21.78, lon=87.75, capacity=12, availability="unknown",
+        Resource(type="boat", name="DEMO Rescue Boat C (Digha)", lat=21.78, lon=87.75, capacity=12, availability="unknown",
                  source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=None),
+        Resource(type="shelter", name="DEMO Cyclone Shelter D (Chennai)", lat=13.0827, lon=80.2707, capacity=320, availability="available",
+                 source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=now - timedelta(hours=1)),
+        Resource(type="hospital", name="DEMO Trauma Center E (Mumbai)", lat=19.076, lon=72.8777, capacity=180, availability="available",
+                 source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=now - timedelta(hours=1)),
+        Resource(type="relief", name="DEMO Relief Hub F (Guwahati)", lat=26.1445, lon=91.7362, capacity=500, availability="available",
+                 source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=now - timedelta(hours=3)),
     ])
     db.add_all([
         ResponseTeam(name="DEMO Rescue Team Alpha (not real)", kind="rescue", base_label="DEMO base", capabilities=["boat", "swift_water"],
                      supervisor="coordinator", created_by="DEMO SEED"),
         ResponseTeam(name="DEMO Medical Team Beta (not real)", kind="medical", base_label="DEMO base", capabilities=["first_aid"],
                      supervisor="coordinator", created_by="DEMO SEED"),
+    ])
+
+    demo_incidents = [
+        ("demo-inc-mumbai", "flood", "critical", "Maharashtra / Mumbai", 19.0760, 72.8777, "Mumbai Kurla Ward",
+         "DEMO: Severe waterlogging in Kurla, 6 residents trapped on ground floor, urgent boat rescue needed.", 2),
+        ("demo-inc-haldia", "cyclone", "critical", "West Bengal / Haldia", 22.0667, 88.0698, "Haldia Sector B",
+         "DEMO: Roof collapse and flooding near Haldia Sector B, 4 people stranded with 1 injured.", 4),
+        ("demo-inc-chennai", "flood", "high", "Tamil Nadu / Chennai", 13.0827, 80.2707, "Chennai Velachery",
+         "DEMO: Water entering low-lying homes in Velachery, elderly family needs evacuation.", 6),
+        ("demo-inc-guwahati", "landslide", "high", "Assam / Guwahati", 26.1445, 91.7362, "Guwahati Dispur Hill",
+         "DEMO: Road blocked by mudslide near Dispur, ambulance access obstructed.", 8),
+        ("demo-inc-delhi", "fire", "medium", "Delhi NCR", 28.6139, 77.2090, "New Delhi Industrial Area",
+         "DEMO: Transformer fire contained, backup generator and water tanker requested.", 10),
+        ("demo-inc-puri", "other", "low", "Odisha / Puri", 19.8135, 85.8312, "Puri Coast Road",
+         "DEMO: Requesting location of nearest open cyclone relief shelter and drinking water.", 12),
+    ]
+    for idx, (key, cat, prio, reg, lat, lon, lbl, text, hrs_ago) in enumerate(demo_incidents):
+        rep = Report(
+            idempotency_key=key,
+            original_text=text,
+            language="en",
+            processing_state="complete",
+            receipt_ref=f"CS-DEMO-{100 + idx}",
+            submitted_at=now - timedelta(hours=hrs_ago),
+        )
+        db.add(rep)
+        db.flush()
+        db.add(
+            Location(
+                report_id=rep.id,
+                role="incident",
+                label=lbl,
+                lat=lat,
+                lon=lon,
+                geometry_type="point",
+                status="confirmed",
+                method="demo_seed",
+                confidence=0.95,
+            )
+        )
+        db.add(
+            Incident(
+                primary_report_id=rep.id,
+                category=cat,
+                current_priority=prio,
+                status="triage",
+                region=reg,
+                is_simulated=False,
+                needs_human_verification=(prio == "critical"),
+                created_at=now - timedelta(hours=hrs_ago),
+            )
+        )
+
+    db.add_all([
+        Advisory(
+            zone="All-India Coastal & Riverine Zones",
+            severity="orange",
+            headline_en="DEMO: Urban Waterlogging & Feeder Isolation Alert",
+            instructions_en="Keep drinking water stored, stay clear of submerged transformers, and report emergencies via Citizen SOS.",
+            headline_hi="DEMO: शहरी जलभराव और बिजली फीडर कटौती अलर्ट",
+            headline_bn="DEMO: শহরাঞ্চলে জলজমা ও বিদ্যুৎ সংযোগ বিচ্ছিন্ন সতর্কতা",
+            active=True,
+            published_by="DEMO Control Room",
+        ),
+        Advisory(
+            zone="East Coast Embankment Belt",
+            severity="red",
+            headline_en="DEMO: Coastal Surge Evacuation Advisory",
+            instructions_en="Residents in low-lying coastal zones should move to elevated RCC Cyclone Shelters immediately.",
+            headline_hi="DEMO: तटीय तूफान निकासी चेतावनी",
+            headline_bn="DEMO: উপকূলীয় জলোচ্ছ্বাস সতর্কতা",
+            active=True,
+            published_by="DEMO Control Room",
+        ),
+    ])
+    db.add_all([
+        EvacuationRequest(
+            zone="Maharashtra / Mumbai",
+            pickup_point="Kurla Low-Lying Ward 4",
+            destination_shelter="DEMO Trauma Center E (Mumbai)",
+            people_count=18,
+            vulnerable_notes="3 elderly, 2 infants",
+            transport_needed="boat",
+            status="approved",
+            requested_by="operator",
+            approved_by="coordinator",
+        ),
     ])
     db.commit()
 
