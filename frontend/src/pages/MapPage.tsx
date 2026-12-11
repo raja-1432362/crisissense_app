@@ -33,9 +33,12 @@ export default function MapPage() {
   const [items, setItems] = useState<MapIncident[]>([]);
   const [selected, setSelected] = useState<MapIncident | null>(null);
   const [showSim, setShowSim] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
+  const [locMsg, setLocMsg] = useState('');
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const userLayerRef = useRef<L.LayerGroup | null>(null);
 
   const load = async () => {
     try {
@@ -62,12 +65,15 @@ export default function MapPage() {
       maxZoom: 18,
     }).addTo(map);
     const layer = L.layerGroup().addTo(map);
+    const userLayer = L.layerGroup().addTo(map);
     mapRef.current = map;
     layerRef.current = layer;
+    userLayerRef.current = userLayer;
     return () => {
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
+      userLayerRef.current = null;
     };
   }, [auth.token]);
 
@@ -106,6 +112,73 @@ export default function MapPage() {
     }
   }, [items]);
 
+  const locateMe = () => {
+    if (!navigator.geolocation) {
+      setLocMsg('Geolocation is not supported by this browser.');
+      return;
+    }
+    setLocMsg('Finding your GPS location...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        setLocMsg(`Your location: ${latitude.toFixed(4)}, ${longitude.toFixed(4)} (±${Math.round(accuracy)}m)`);
+        if (mapRef.current && userLayerRef.current) {
+          userLayerRef.current.clearLayers();
+          L.circle([latitude, longitude], {
+            radius: accuracy,
+            color: '#AFDDFF',
+            weight: 1.5,
+            fillColor: '#AFDDFF',
+            fillOpacity: 0.15,
+          }).addTo(userLayerRef.current);
+          L.circleMarker([latitude, longitude], {
+            radius: 7,
+            color: '#000',
+            weight: 2,
+            fillColor: '#AFDDFF',
+            fillOpacity: 1,
+          })
+            .bindTooltip('Your actual GPS location')
+            .addTo(userLayerRef.current);
+          mapRef.current.setView([latitude, longitude], 13, { animate: true });
+        }
+      },
+      () => setLocMsg('Location permission denied or unavailable.'),
+      { enableHighAccuracy: true, timeout: 12000 }
+    );
+  };
+
+  const searchPlace = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchQ.trim()) return;
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&q=${encodeURIComponent(searchQ)}`
+      );
+      const data = (await res.json()) as { lat: string; lon: string; display_name: string }[];
+      if (data.length && mapRef.current && userLayerRef.current) {
+        const lat = Number(data[0].lat);
+        const lon = Number(data[0].lon);
+        userLayerRef.current.clearLayers();
+        L.circleMarker([lat, lon], {
+          radius: 7,
+          color: '#000',
+          weight: 2,
+          fillColor: '#AFDDFF',
+          fillOpacity: 1,
+        })
+          .bindTooltip(data[0].display_name)
+          .addTo(userLayerRef.current);
+        mapRef.current.setView([lat, lon], 12, { animate: true });
+        setLocMsg(data[0].display_name);
+      } else {
+        setLocMsg('No matching place found in India.');
+      }
+    } catch {
+      setLocMsg('Place search unavailable.');
+    }
+  };
+
   const focusIncident = (i: MapIncident) => {
     setSelected(i);
     if (mapRef.current && i.location?.lat != null && i.location?.lon != null) {
@@ -120,13 +193,39 @@ export default function MapPage() {
       subtitle="Interactive All-India map. Dashed circles denote approximate/unresolved areas; solid dots denote confirmed point coordinates."
       rightSlot={
         auth.token ? (
-          <label className="font-manrope text-[13px] text-white/80 flex items-center gap-2 border border-white/20 px-3 py-2 cursor-pointer">
-            <input type="checkbox" checked={showSim} onChange={(e) => setShowSim(e.target.checked)} />
-            Show simulated incidents
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <form onSubmit={searchPlace} className="flex gap-1.5">
+              <input
+                type="text"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Search any city/area in India..."
+                className="bg-black border border-white/25 px-3 py-1.5 font-manrope text-[12px] text-white"
+              />
+              <button type="submit" className="border border-white/30 px-3 py-1.5 font-manrope text-[12px] hover:border-[#AFDDFF]">
+                Find
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={locateMe}
+              className="bg-[#AFDDFF] text-black px-3 py-1.5 font-manrope text-[12px] hover:bg-[#c8e8ff]"
+            >
+              ⌖ My GPS Location
+            </button>
+            <label className="font-manrope text-[12px] text-white/80 flex items-center gap-2 border border-white/20 px-3 py-1.5 cursor-pointer">
+              <input type="checkbox" checked={showSim} onChange={(e) => setShowSim(e.target.checked)} />
+              Show simulated
+            </label>
+          </div>
         ) : undefined
       }
     >
+      {locMsg && (
+        <div className="border border-[#AFDDFF]/50 bg-[#AFDDFF]/10 px-4 py-2 mb-4 font-manrope text-[12px] text-[#AFDDFF]">
+          {locMsg}
+        </div>
+      )}
       {!auth.token ? (
         <StaffLoginCard onSuccess={() => setAuth(getAuth())} />
       ) : (

@@ -80,7 +80,7 @@ async def guard(request: Request, call_next: Callable[[Request], Awaitable[Respo
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://db.onlinewebfonts.com; "
         "font-src 'self' https://fonts.gstatic.com https://db.onlinewebfonts.com data:; "
         "script-src 'self' https://apis.google.com; "
-        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; "
+        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://nominatim.openstreetmap.org; "
         "frame-src 'self' https://*.firebaseapp.com; "
         "frame-ancestors 'none'"
     )
