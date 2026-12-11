@@ -111,7 +111,9 @@ def _issue_session(
 @auth_router.post("/auth/login")
 def login(body: LoginIn, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
     now = datetime.now(UTC)
-    user = db.execute(select(User).where(User.username == body.username)).scalar_one_or_none()
+    user = db.execute(
+        select(User).where((User.username == body.username) | (User.email == body.username.strip().lower()))
+    ).scalar_one_or_none()
     if user and user.locked_until and _utc(user.locked_until) > now:
         add_audit(db, body.username[:60], "login.locked", "user", user.id)
         db.commit()
@@ -138,9 +140,9 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)) -> d
             raise HTTPException(401, "Invalid credentials")
         step_up = True
     else:
-        if user.role == "admin" and not settings.demo:
+        if user.role == "admin" and not settings.demo and not user.mfa_enrolled:
             raise HTTPException(403, "Administrators must enrol in MFA before signing in")
-        step_up = False
+        step_up = user.mfa_enrolled
 
     out = _issue_session(db, user, body.device_label, step_up=step_up, response=response)
     add_audit(db, user.username, "login.ok", "user", user.id, detail={"session": out["session_id"]})

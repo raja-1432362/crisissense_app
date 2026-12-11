@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -48,4 +49,38 @@ def seed_demo(db: Session) -> None:
         Resource(type="boat", name="DEMO Rescue Boat C", lat=21.78, lon=87.75, capacity=12, availability="unknown",
                  source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=None),
     ])
+    db.commit()
+
+
+def seed_bootstrap_admins(db: Session) -> None:
+    """Provision admins from BOOTSTRAP_ADMINS env var ('email:pass,email2:pass2')."""
+    raw = os.getenv("BOOTSTRAP_ADMINS", "").strip()
+    if not raw:
+        return
+    for entry in raw.split(","):
+        if ":" not in entry:
+            continue
+        email, pw = entry.split(":", 1)
+        email = email.strip().lower()
+        pw = pw.strip()
+        if not email or not pw:
+            continue
+        existing = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+        if existing is None:
+            db.add(
+                User(
+                    username=email.split("@")[0][:40],
+                    email=email,
+                    account_type="staff",
+                    password_hash=hash_password(pw),
+                    role="admin",
+                    scope_region="*",
+                    mfa_enrolled=True,
+                )
+            )
+        else:
+            existing.role = "admin"
+            existing.password_hash = hash_password(pw)
+            existing.mfa_enrolled = True
+            existing.active = True
     db.commit()

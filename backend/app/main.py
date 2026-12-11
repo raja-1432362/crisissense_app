@@ -16,7 +16,7 @@ from .command_routes import command_router
 from .config import settings
 from .db import Base, SessionLocal, engine
 from .ops_routes import ops_router
-from .seed import seed_demo
+from .seed import seed_bootstrap_admins, seed_demo
 
 _hits: dict[str, deque[float]] = defaultdict(deque)
 
@@ -30,6 +30,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if settings.demo:
         with SessionLocal() as db:
             seed_demo(db)
+    with SessionLocal() as db:
+        seed_bootstrap_admins(db)
     yield
 
 
