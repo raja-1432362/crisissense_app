@@ -22,7 +22,7 @@ class Settings:
     demo: bool = os.getenv("CRISISSENSE_DEMO", "0") == "1"
     firebase_project_id: str = os.getenv("FIREBASE_PROJECT_ID", "")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     media_dir: Path = Path(os.getenv("MEDIA_DIR", str(ROOT / "media")))
     data_dir: Path = Path(os.getenv("DATA_DIR", str(ROOT / "data")))
     web_dir: Path = Path(os.getenv("WEB_DIR", str(ROOT / "frontend" / "dist")))

@@ -136,14 +136,23 @@ def command_copilot(
 
             client = genai.Client(api_key=settings.gemini_api_key)
             prompt = (
-                "You are CrisisSense Command Copilot. Answer ONLY using the JSON facts below. "
+                "You are CrisisSense Command Copilot, an emergency operations AI assistant. "
+                "Answer the operator's question concisely and helpfully, grounded ONLY in the JSON facts below. "
                 "Never invent counts, locations, or dispatch confirmations.\n"
                 f"FACTS: {json.dumps(facts)}\nQUESTION: {body.question}"
             )
-            resp = client.models.generate_content(model=settings.gemini_model, contents=prompt)
-            if resp.text:
-                answer = resp.text.strip()
-                provider = f"gemini:{settings.gemini_model}"
+            models_to_try = [settings.gemini_model]
+            if "gemini-3.5-flash-lite" not in models_to_try:
+                models_to_try.append("gemini-3.5-flash-lite")
+            for mdl in models_to_try:
+                try:
+                    resp = client.models.generate_content(model=mdl, contents=prompt)
+                    if resp.text:
+                        answer = resp.text.strip()
+                        provider = f"gemini:{mdl}"
+                        break
+                except Exception as exc:
+                    logging.getLogger("crisissense.copilot").warning("Gemini model %s failed: %s", mdl, type(exc).__name__)
         except Exception as exc:
             logging.getLogger("crisissense.copilot").warning("Gemini copilot fallback: %s", type(exc).__name__)
 
