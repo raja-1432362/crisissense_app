@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment: { POSTGRES_USER: crisis, POSTGRES_PASSWORD: change-me, POSTGRES_DB: crisissense }
+    volumes: [dbdata:/var/lib/postgresql/data]
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://crisis:change-me@db:5432/crisissense
+    ports: ["8080:8080"]
+    depends_on: [db]
+    volumes: [media:/srv/media]
+volumes: { dbdata: {}, media: {} }

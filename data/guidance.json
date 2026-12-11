@@ -1,0 +1,7 @@
+{
+  "items": [
+    {"text":"If someone is in immediate danger, call the national emergency number 112.","source":"National emergency number (India)","last_reviewed":"NOT YET REVIEWED","needs_local_validation":true},
+    {"text":"Do not walk or drive into floodwater. Move to higher ground if it is safe to do so.","source":"General flood-safety principle","last_reviewed":"NOT YET REVIEWED","needs_local_validation":true},
+    {"text":"This app is a reporting aid, not an emergency hotline. Saving a report does not mean rescue has been notified.","source":"CrisisSense SRS 10.5","last_reviewed":"2026-12-05","needs_local_validation":false}
+  ]
+}

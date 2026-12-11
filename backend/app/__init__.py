@@ -1,0 +1,1 @@
+"""CrisisSense backend (modular monolith)."""

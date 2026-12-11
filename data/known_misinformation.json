@@ -1,0 +1,6 @@
+{
+  "_note": "Matches require near-identical claim wording AND every must_include token. Replace with ClaimReview/Fact Check Tools API results in production.",
+  "entries": [
+    {"claim":"DEMO TEST ENTRY dam gates opened upstream flooding all of Haldia tonight","must_include":["haldia","dam"],"factcheck_title":"DEMO fact-check entry for testing only","publisher":"demo","url":null}
+  ]
+}

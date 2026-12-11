@@ -1,0 +1,646 @@
+import { CheckCircle2, LogOut, ShieldAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { PageShell } from '../components/PageShell';
+import { StaffLoginCard } from '../components/StaffLoginCard';
+import { apiFetch, clearAuth, getAuth } from '../lib/api';
+
+interface IncidentItem {
+  id: string;
+  report_id: string;
+  category: string;
+  priority: string;
+  sla_window?: string;
+  status: string;
+  region: string | null;
+  claimed_by: string | null;
+  received_at: string;
+  version: number;
+  is_simulated: boolean;
+  needs_human_verification: boolean;
+  snippet: string;
+  verification: string;
+  location: { label: string | null; status: string; lat: number | null; lon: number | null } | null;
+}
+
+interface IncidentDetail extends IncidentItem {
+  original_text: string | null;
+  for_other: boolean;
+  stages: Record<string, string>;
+  persist_ms: number | null;
+  extraction: Record<string, unknown> | null;
+  locations: { role: string; label: string | null; status: string; method: string; precise: boolean; radius_m: number | null; confidence: number }[];
+  priority_history: { proposed: string; final: string; rules: string[]; actor: string; reason: string | null; at: string }[];
+  duplicates: { id: string; incident_id: string; score: number; status: string; rationale: { distance_m?: number; text_similarity?: number } }[];
+  verification_runs: { status: string; operator_status: string | null; operator_reason: string | null; claims: unknown[]; findings: unknown[]; error: string | null }[];
+  updates: { id: string; kind: string; text: string; at: string }[];
+  pending_approvals: { id: string; action: string; proposed_value: string | null; requested_by: string; reason: string }[];
+  timeline: { at: string; kind: string; actor: string; text: string }[];
+}
+
+interface ApprovalItem {
+  id: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  requested_by: string;
+  proposed_value: string | null;
+  reason: string;
+  status: string;
+}
+
+interface HandoverItem {
+  id: string;
+  shift: string;
+  from_account: string;
+  summary: string;
+  open_critical_ids: string[];
+  acknowledged_by: string | null;
+}
+
+export default function ControlPage() {
+  const [auth, setAuthState] = useState(getAuth());
+  const [tab, setTab] = useState<'queue' | 'approvals' | 'handovers' | 'resources'>('queue');
+  const [sim, setSim] = useState(false);
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [items, setItems] = useState<IncidentItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<IncidentDetail | null>(null);
+  const [reason, setReason] = useState(() => sessionStorage.getItem('cs-unsaved-note') || '');
+  const [newPr, setNewPr] = useState('high');
+  const [newSt, setNewSt] = useState('triage');
+  const [msg, setMsg] = useState('');
+  const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
+  const [handovers, setHandovers] = useState<HandoverItem[]>([]);
+  const [hoShift, setHoShift] = useState('Day-to-Night');
+  const [hoSummary, setHoSummary] = useState('');
+  const [resources, setResources] = useState<{ id: string; name: string; type: string; availability: string; capacity: number | null; source: string; stale: boolean }[]>([]);
+  const [nightSim, setNightSim] = useState<{ cursor: number; total: number; currentClockIst: string; phase: string; speed: number; playing: boolean; completed: boolean } | null>(null);
+
+  const refreshAuth = () => setAuthState(getAuth());
+
+  const loadQueue = async () => {
+    try {
+      const q = new URLSearchParams({ simulated: String(sim) });
+      if (priorityFilter) q.set('priority', priorityFilter);
+      if (statusFilter) q.set('status', statusFilter);
+      const res = await apiFetch<{ items: IncidentItem[] }>(`/incidents?${q}`);
+      setItems(res.items);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed to load queue');
+      refreshAuth();
+    }
+  };
+
+  const openDetail = async (id: string) => {
+    setSelectedId(id);
+    setMsg('');
+    try {
+      const d = await apiFetch<IncidentDetail>(`/incidents/${id}`);
+      setDetail(d);
+      setNewPr(d.priority);
+      setNewSt(d.status);
+    } catch (e) {
+      setDetail(null);
+      setMsg(e instanceof Error ? e.message : 'Cannot view incident');
+    }
+  };
+
+  useEffect(() => {
+    if (!auth.token) return;
+    if (tab === 'queue') {
+      loadQueue();
+      apiFetch<typeof nightSim>('/simulate-night').then(setNightSim).catch(() => {});
+    }
+    if (tab === 'approvals') apiFetch<{ items: ApprovalItem[] }>('/approvals?status=pending').then((r) => setApprovals(r.items)).catch(() => {});
+    if (tab === 'handovers') apiFetch<{ items: HandoverItem[] }>('/handovers').then((r) => setHandovers(r.items)).catch(() => {});
+    if (tab === 'resources') apiFetch<{ items: typeof resources }>('/resources').then((r) => setResources(r.items)).catch(() => {});
+  }, [auth.token, tab, sim, priorityFilter, statusFilter]);
+
+  const controlNight = async (action: string, steps = 1) => {
+    const res = await apiFetch<typeof nightSim>('/simulate-night', {
+      method: 'POST',
+      body: JSON.stringify({ action, steps }),
+    });
+    setNightSim(res);
+    setSim(true);
+    await loadQueue();
+  };
+
+  const act = async (kind: string, value: string | null) => {
+    if (!detail) return;
+    if (reason.trim().length < 5) {
+      setMsg('Enter a reason (min 5 characters).');
+      return;
+    }
+    try {
+      const res = await apiFetch<{ pending_approval?: boolean }>(`/incidents/${detail.id}/decisions`, {
+        method: 'POST',
+        body: JSON.stringify({ kind, value, reason, expected_version: detail.version }),
+      });
+      setReason('');
+      sessionStorage.removeItem('cs-unsaved-note');
+      setMsg(res.pending_approval ? 'Submitted for four-eyes supervisor approval.' : 'Decision recorded in audit log.');
+      await loadQueue();
+      await openDetail(detail.id);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Action failed');
+    }
+  };
+
+  const canAct = auth.role === 'operator' || auth.role === 'supervisor';
+
+  return (
+    <PageShell
+      tag="[ CONTROL_ROOM // HUMAN_TRIAGE ]"
+      title="Incident Command"
+      subtitle="Ranked incident queue, grounded location provenance, four-eyes approvals, and shift handovers."
+      rightSlot={
+        auth.token ? (
+          <>
+            <span className="font-manrope text-[13px] text-[#AFDDFF]">
+              {auth.user} ({auth.role})
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
+                clearAuth();
+                refreshAuth();
+              }}
+              className="border border-white/25 px-3 py-1.5 font-manrope text-[12px] flex items-center gap-1.5 hover:border-[#AFDDFF]"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign out
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      {!auth.token ? (
+        <StaffLoginCard onSuccess={refreshAuth} />
+      ) : (
+        <>
+          {/* Tabs */}
+          <div className="flex flex-wrap gap-2 mb-6 border-b border-white/15 pb-4">
+            {(['queue', 'approvals', 'handovers', 'resources'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`px-4 py-2 font-manrope text-[13px] uppercase border transition-colors ${
+                  tab === t
+                    ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]'
+                    : 'bg-black text-white border-white/20 hover:border-[#AFDDFF]'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+
+          {msg && (
+            <div className="border border-[#AFDDFF] bg-[#AFDDFF]/10 px-4 py-2.5 mb-6 font-manrope text-[13px]">
+              {msg}
+            </div>
+          )}
+
+          {tab === 'queue' && (
+            <div className="space-y-6">
+              {nightSim && (
+                <div className="border border-[#AFDDFF]/40 p-4 bg-black flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span className="font-manrope text-[#AFDDFF] text-[12px]">
+                      [ SIMULATE_NIGHT // {nightSim.currentClockIst} IST · {nightSim.phase} ({nightSim.cursor}/{nightSim.total}) ]
+                    </span>
+                    <div className="w-64 h-1.5 bg-white/10 mt-2">
+                      <div className="h-full bg-[#AFDDFF] transition-all" style={{ width: `${(nightSim.cursor / nightSim.total) * 100}%` }} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={nightSim.completed} onClick={() => controlNight('step', 1)} className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1.5 text-[12px] disabled:opacity-40">
+                      Step +1
+                    </button>
+                    <button type="button" disabled={nightSim.completed} onClick={() => controlNight('run-all')} className="bg-[#AFDDFF] text-black px-3 py-1.5 text-[12px] disabled:opacity-40">
+                      Run Night (11 Events)
+                    </button>
+                    <button type="button" onClick={() => controlNight('reset')} className="border border-white/25 px-3 py-1.5 text-[12px]">
+                      Reset
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Queue List */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="border border-white/20 p-4 space-y-3 bg-black">
+                  <label className="flex items-center gap-2 font-manrope text-[13px] cursor-pointer">
+                    <input type="checkbox" checked={sim} onChange={(e) => setSim(e.target.checked)} />
+                    Show simulated / training incidents
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      aria-label="Filter priority"
+                      value={priorityFilter}
+                      onChange={(e) => setPriorityFilter(e.target.value)}
+                      className="bg-black border border-white/25 px-2.5 py-2 text-[12px]"
+                    >
+                      <option value="">All priorities</option>
+                      <option value="critical">critical</option>
+                      <option value="high">high</option>
+                      <option value="medium">medium</option>
+                      <option value="low">low</option>
+                    </select>
+                    <select
+                      aria-label="Filter status"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="bg-black border border-white/25 px-2.5 py-2 text-[12px]"
+                    >
+                      <option value="">All statuses</option>
+                      <option value="new">new</option>
+                      <option value="triage">triage</option>
+                      <option value="confirmed">confirmed</option>
+                      <option value="referred">referred</option>
+                      <option value="closed">closed</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
+                  {items.map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      onClick={() => openDetail(i.id)}
+                      className={`w-full text-left border p-4 transition-colors ${
+                        selectedId === i.id
+                          ? 'border-[#AFDDFF] bg-[#AFDDFF]/10'
+                          : 'border-white/15 bg-black hover:border-white/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span
+                          className={`px-2 py-0.5 text-[11px] font-manrope uppercase ${
+                            i.priority === 'critical'
+                              ? 'bg-red-500 text-white'
+                              : i.priority === 'high'
+                              ? 'bg-[#AFDDFF] text-black'
+                              : 'border border-white/30 text-white'
+                          }`}
+                        >
+                          {i.priority}
+                        </span>
+                        <span className="font-manrope text-[11px] text-white/50">
+                          {i.sla_window ? `SLA ${i.sla_window} · ` : ''}{i.category} · {i.status} {i.is_simulated ? '· SIMULATED' : ''}
+                        </span>
+                      </div>
+                      <p className="font-manrope text-[13px] text-white mb-1">{i.snippet || '[Redacted]'}</p>
+                      <p className="font-manrope text-[11px] text-white/50">
+                        {i.location?.label || 'Unresolved'} ({i.location?.status || 'unresolved'}) · {i.verification}
+                        {i.claimed_by ? ` · Claimed: ${i.claimed_by}` : ''}
+                      </p>
+                    </button>
+                  ))}
+                  {items.length === 0 && (
+                    <p className="font-manrope text-[13px] text-white/50 p-4 border border-white/10">
+                      No incidents match current filters.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Detail Panel */}
+              <div className="lg:col-span-7 border border-white/20 p-6 bg-black">
+                {!detail ? (
+                  <p className="font-manrope text-[13px] text-white/50">Select an incident from the queue to inspect.</p>
+                ) : (
+                  <div className="space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
+                      <div>
+                        <span className="font-manrope text-[#AFDDFF] text-[12px]">
+                          INCIDENT {detail.id.slice(0, 8)} · v{detail.version} · {detail.region || 'IN'}
+                        </span>
+                        <h2 className="font-graphik text-[24px] text-white mt-1">
+                          {detail.priority.toUpperCase()} — {detail.category}
+                        </h2>
+                      </div>
+                      {canAct && (
+                        <div className="flex gap-2">
+                          {!detail.claimed_by ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await apiFetch(`/incidents/${detail.id}/claim`, { method: 'POST' });
+                                openDetail(detail.id);
+                              }}
+                              className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1.5 text-[12px] hover:bg-[#AFDDFF] hover:text-black"
+                            >
+                              Claim Incident
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await apiFetch(`/incidents/${detail.id}/release`, { method: 'POST' });
+                                openDetail(detail.id);
+                              }}
+                              className="border border-white/30 px-3 py-1.5 text-[12px]"
+                            >
+                              Release ({detail.claimed_by})
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {detail.pending_approvals.length > 0 && (
+                      <div className="border border-[#AFDDFF] bg-[#AFDDFF]/10 p-3 font-manrope text-[12px]">
+                        Pending four-eyes approval:{' '}
+                        {detail.pending_approvals.map((a) => `${a.action} -> ${a.proposed_value} (by ${a.requested_by})`).join('; ')}
+                      </div>
+                    )}
+
+                    <div>
+                      <span className="font-manrope text-[#AFDDFF] text-[12px] block mb-1">[ ORIGINAL_REPORT ]</span>
+                      <blockquote className="border-l-2 border-[#AFDDFF] pl-4 font-manrope text-[14px] text-white/90">
+                        {detail.original_text ?? '[Hidden for role]'}
+                      </blockquote>
+                    </div>
+
+                    <div>
+                      <span className="font-manrope text-[#AFDDFF] text-[12px] block mb-2">[ LOCATIONS_&_PROVENANCE ]</span>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left font-manrope text-[12px] border border-white/15">
+                          <thead className="bg-white/[0.04] text-white/70">
+                            <tr>
+                              <th className="p-2">Role</th>
+                              <th className="p-2">Label</th>
+                              <th className="p-2">Status</th>
+                              <th className="p-2">Method</th>
+                              <th className="p-2">Radius</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {detail.locations.map((l, idx) => (
+                              <tr key={idx} className="border-t border-white/10">
+                                <td className="p-2">{l.role}</td>
+                                <td className="p-2">{l.label || '–'}</td>
+                                <td className="p-2 text-[#AFDDFF]">{l.status}</td>
+                                <td className="p-2">{l.method}</td>
+                                <td className="p-2">{l.radius_m ? `${Math.round(l.radius_m)} m` : '–'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {canAct && (
+                      <div className="border-t border-white/15 pt-4 space-y-3">
+                        <span className="font-manrope text-[#AFDDFF] text-[12px] block">[ OPERATOR_DECISIONS ]</span>
+                        <textarea
+                          rows={2}
+                          placeholder="Required audit reason (min 5 chars)..."
+                          value={reason}
+                          onChange={(e) => {
+                            setReason(e.target.value);
+                            sessionStorage.setItem('cs-unsaved-note', e.target.value);
+                          }}
+                          className="w-full bg-black border border-white/25 p-2.5 font-manrope text-[13px] text-white"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            aria-label="Priority"
+                            value={newPr}
+                            onChange={(e) => setNewPr(e.target.value)}
+                            className="bg-black border border-white/25 px-2.5 py-1.5 text-[12px]"
+                          >
+                            {['critical', 'high', 'medium', 'low'].map((p) => (
+                              <option key={p} value={p}>{p}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => act('priority', newPr)}
+                            className="bg-[#AFDDFF] text-black px-3 py-1.5 text-[12px]"
+                          >
+                            Set Priority
+                          </button>
+
+                          <select
+                            aria-label="Status"
+                            value={newSt}
+                            onChange={(e) => setNewSt(e.target.value)}
+                            className="bg-black border border-white/25 px-2.5 py-1.5 text-[12px]"
+                          >
+                            {['new', 'triage', 'confirmed', 'monitoring', 'referred', 'closed', 'rejected'].map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => act('status', newSt)}
+                            className="border border-white/30 px-3 py-1.5 text-[12px] hover:border-[#AFDDFF]"
+                          >
+                            Set Status
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (reason.trim().length < 2) return;
+                              await apiFetch(`/incidents/${detail.id}/clarifications`, {
+                                method: 'POST',
+                                body: JSON.stringify({ text: reason }),
+                              });
+                              setReason('');
+                              openDetail(detail.id);
+                            }}
+                            className="border border-white/30 px-3 py-1.5 text-[12px] hover:border-[#AFDDFF]"
+                          >
+                            Send Clarification
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <span className="font-manrope text-[#AFDDFF] text-[12px] block mb-2">[ UNIFIED_TIMELINE ]</span>
+                      <ul className="space-y-1.5 font-manrope text-[12px] text-white/75">
+                        {detail.timeline.map((t, idx) => (
+                          <li key={idx} className="border-b border-white/10 pb-1">
+                            <span className="text-[#AFDDFF]">{t.kind}</span> ({t.actor}): {t.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+            </div>
+          )}
+
+          {tab === 'approvals' && (
+            <div className="border border-white/20 p-6 space-y-4">
+              <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ FOUR_EYES_APPROVALS ]</span>
+              {approvals.length === 0 ? (
+                <p className="font-manrope text-[13px] text-white/50">No pending four-eyes requests.</p>
+              ) : (
+                approvals.map((a) => (
+                  <div key={a.id} className="border border-white/15 p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="font-manrope text-[13px] text-white">
+                        {a.action} → <strong>{a.proposed_value}</strong> (by {a.requested_by})
+                      </p>
+                      <p className="font-manrope text-[12px] text-white/60">Reason: {a.reason}</p>
+                    </div>
+                    {auth.role === 'supervisor' && a.requested_by !== auth.user && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/approvals/${a.id}/decision`, {
+                              method: 'POST',
+                              body: JSON.stringify({ decision: 'approve', reason: 'Supervisor approved' }),
+                            });
+                            setApprovals((prev) => prev.filter((x) => x.id !== a.id));
+                          }}
+                          className="bg-[#AFDDFF] text-black px-3 py-1.5 text-[12px]"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/approvals/${a.id}/decision`, {
+                              method: 'POST',
+                              body: JSON.stringify({ decision: 'reject', reason: 'Supervisor rejected' }),
+                            });
+                            setApprovals((prev) => prev.filter((x) => x.id !== a.id));
+                          }}
+                          className="border border-white/30 px-3 py-1.5 text-[12px]"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {tab === 'handovers' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await apiFetch('/handovers', {
+                    method: 'POST',
+                    body: JSON.stringify({ shift: hoShift, summary: hoSummary }),
+                  });
+                  setHoSummary('');
+                  const res = await apiFetch<{ items: HandoverItem[] }>('/handovers');
+                  setHandovers(res.items);
+                }}
+                className="border border-white/20 p-6 space-y-4"
+              >
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ CREATE_SHIFT_HANDOVER ]</span>
+                <input
+                  type="text"
+                  value={hoShift}
+                  onChange={(e) => setHoShift(e.target.value)}
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[13px]"
+                />
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Open Critical/High summary and operator notes..."
+                  value={hoSummary}
+                  onChange={(e) => setHoSummary(e.target.value)}
+                  className="w-full bg-black border border-white/25 p-3 text-[13px]"
+                />
+                <button type="submit" className="bg-[#AFDDFF] text-black px-4 py-2 text-[13px]">
+                  Submit Handover
+                </button>
+              </form>
+
+              <div className="border border-white/20 p-6 space-y-3">
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ RECENT_HANDOVERS ]</span>
+                {handovers.map((h) => (
+                  <div key={h.id} className="border border-white/15 p-3 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-manrope text-[13px]">
+                        {h.shift} · {h.from_account} ({h.open_critical_ids.length} critical/high)
+                      </p>
+                      <p className="font-manrope text-[12px] text-white/60">{h.summary}</p>
+                    </div>
+                    {h.acknowledged_by ? (
+                      <span className="text-[#AFDDFF] text-[12px] flex items-center gap-1">
+                        <CheckCircle2 className="w-4 h-4" /> {h.acknowledged_by}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiFetch(`/handovers/${h.id}/acknowledge`, { method: 'POST' });
+                          const res = await apiFetch<{ items: HandoverItem[] }>('/handovers');
+                          setHandovers(res.items);
+                        }}
+                        className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1 text-[12px]"
+                      >
+                        Acknowledge
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'resources' && (
+            <div className="border border-white/20 p-6">
+              <span className="font-manrope text-[#AFDDFF] text-[13px] block mb-4">[ SHELTERS_&_RELIEF_RESOURCES ]</span>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left font-manrope text-[13px] border border-white/15">
+                  <thead className="bg-white/[0.04] text-white/70">
+                    <tr>
+                      <th className="p-3">Name</th>
+                      <th className="p-3">Type</th>
+                      <th className="p-3">Availability</th>
+                      <th className="p-3">Capacity</th>
+                      <th className="p-3">Source</th>
+                      <th className="p-3">Freshness</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resources.map((r) => (
+                      <tr key={r.id} className="border-t border-white/10">
+                        <td className="p-3">{r.name}</td>
+                        <td className="p-3">{r.type}</td>
+                        <td className="p-3">{r.availability}</td>
+                        <td className="p-3">{r.capacity ?? 'unknown'}</td>
+                        <td className="p-3">{r.source}</td>
+                        <td className="p-3">
+                          {r.stale ? (
+                            <span className="text-red-400 flex items-center gap-1">
+                              <ShieldAlert className="w-4 h-4" /> STALE
+                            </span>
+                          ) : (
+                            <span className="text-[#AFDDFF]">Recent</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </PageShell>
+  );
+}
