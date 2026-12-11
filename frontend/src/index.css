@@ -38,27 +38,42 @@ html.light-mode body {
   color-scheme: light;
 }
 
-html.light-mode .bg-black {
+html.light-mode :not(.hero-dark):not(.hero-dark *).bg-black {
   background-color: #ffffff !important;
   color: #0f172a;
 }
 
-html.light-mode .text-white {
+html.light-mode :not(.hero-dark):not(.hero-dark *).text-white {
   color: #0f172a !important;
 }
 
-html.light-mode .text-white\/50,
-html.light-mode .text-white\/60,
-html.light-mode .text-white\/70 {
+html.light-mode :not(.hero-dark):not(.hero-dark *).text-white\/50,
+html.light-mode :not(.hero-dark):not(.hero-dark *).text-white\/60,
+html.light-mode :not(.hero-dark):not(.hero-dark *).text-white\/70,
+html.light-mode :not(.hero-dark):not(.hero-dark *).text-white\/80 {
   color: #475569 !important;
 }
 
-html.light-mode .border-white\/15,
-html.light-mode .border-white\/20,
-html.light-mode .border-white\/25 {
+html.light-mode :not(.hero-dark):not(.hero-dark *).border-white\/15,
+html.light-mode :not(.hero-dark):not(.hero-dark *).border-white\/20,
+html.light-mode :not(.hero-dark):not(.hero-dark *).border-white\/25 {
   border-color: rgba(15, 23, 42, 0.18) !important;
 }
 
-html.light-mode .text-\[\#AFDDFF\] {
+html.light-mode :not(.hero-dark):not(.hero-dark *).text-\[\#AFDDFF\] {
   color: #0369a1 !important;
+}
+
+html.light-mode .hero-dark,
+html.light-mode .hero-dark .bg-black {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.light-mode .hero-dark .text-white {
+  color: #ffffff !important;
+}
+
+html.light-mode .hero-dark .text-\[\#AFDDFF\] {
+  color: #AFDDFF !important;
 }

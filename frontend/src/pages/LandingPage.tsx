@@ -124,7 +124,7 @@ export default function LandingPage() {
   const navigate = useNavigate();
 
   return (
-    <section className="relative w-full h-screen overflow-hidden bg-black">
+    <section className="hero-dark relative w-full h-screen overflow-hidden bg-black">
       <video
         className="absolute inset-0 w-full h-full object-cover anim-fade-in"
         src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260813_115057_94c3699b-0fd1-4124-bcf3-3626bb8c1f77.mp4"
