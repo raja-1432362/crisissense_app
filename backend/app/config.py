@@ -31,7 +31,7 @@ class Settings:
     login_rate_limit_per_min: int = int(os.getenv("LOGIN_RATE_LIMIT_PER_MIN", "10"))
     report_rate_limit_per_min: int = int(os.getenv("REPORT_RATE_LIMIT_PER_MIN", "300"))
     stale_resource_hours: int = int(os.getenv("STALE_RESOURCE_HOURS", "24"))
-    access_token_ttl_sec: int = int(os.getenv("ACCESS_TOKEN_TTL_SEC", "900"))
+    access_token_ttl_sec: int = int(os.getenv("ACCESS_TOKEN_TTL_SEC", "1800"))
     refresh_token_ttl_sec: int = int(os.getenv("REFRESH_TOKEN_TTL_SEC", "43200"))
     idle_timeout_sec: int = int(os.getenv("IDLE_TIMEOUT_SEC", "1800"))
     step_up_fresh_sec: int = int(os.getenv("STEP_UP_FRESH_SEC", "900"))
