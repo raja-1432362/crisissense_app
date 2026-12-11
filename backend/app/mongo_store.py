@@ -26,8 +26,9 @@ def get_mongo_db() -> Database[dict[str, Any]] | None:
                 kwargs["tlsCAFile"] = certifi.where()
             except ImportError:
                 pass
-            _client = MongoClient(settings.mongo_uri, **kwargs)
-            _client.admin.command("ping")
+            client: MongoClient[dict[str, Any]] = MongoClient(settings.mongo_uri, **kwargs)
+            client.admin.command("ping")
+            _client = client
         return _client[settings.mongo_db]
     except Exception as exc:
         log.warning("MongoDB unavailable (%s); continuing with primary store", exc)
