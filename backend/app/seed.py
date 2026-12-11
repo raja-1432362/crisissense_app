@@ -36,10 +36,15 @@ def create_user(
 
 def seed_demo(db: Session) -> None:
     """Demo-only credentials and placeholder resources. Never enable CRISISSENSE_DEMO in production."""
-    now = datetime.now(UTC)
     if not db.execute(select(User).limit(1)).first():
         for u, p, r, reg, ag in DEMO_USERS:
             create_user(db, u, p, r, scope_region=reg, scope_agency=ag)
+    seed_demo_operational(db)
+
+
+def seed_demo_operational(db: Session) -> None:
+    """Idempotently seed All-India sample incidents, resources, teams, advisories, and evacuations."""
+    now = datetime.now(UTC)
     if not db.execute(select(Resource).limit(1)).first():
         db.add_all([
             Resource(type="shelter", name="DEMO Relief Shelter A (Haldia)", lat=22.07, lon=88.07, capacity=150, availability="available",
