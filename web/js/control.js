@@ -209,7 +209,7 @@ async function renderDetail() {
       reason.value = ''; await loadQueue(true); await openIncident(d.id); announce(res.pending_approval ? 'Submitted for four-eyes approval' : 'Saved'); } catch (e) { msg.textContent = e.message; }
   };
   const sel = (id, opts, cur) => h('select', { id, 'aria-label': id }, opts.map((o) => h('option', { value: o, selected: o === cur }, o)));
-  const pr = sel('s-pr', ['critical', 'high', 'medium', 'low'], d.priority), ss = sel('s-st', ['new', 'triage', 'needs_verification', 'confirmed', 'monitoring', 'referred', 'closed', 'rejected'], d.status);
+  const pr = sel('s-pr', ['critical', 'high', 'medium', 'low'], d.priority), ss = sel('s-st', [d.status, ...(d.allowed_next_statuses || [])], d.status);
   const vs = sel('s-vr', ['Corroborated', 'Partially corroborated', 'Unverified', 'Conflicting evidence', 'Known misinformation match'], d.verification);
   const ex = d.extraction;
   box.replaceChildren(h('div', { class: 'card' },

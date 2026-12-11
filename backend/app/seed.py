@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Resource, User
+from .models import Resource, ResponseTeam, User
 from .security import hash_password, new_mfa_secret
 
 DEMO_USERS = [
@@ -48,6 +48,12 @@ def seed_demo(db: Session) -> None:
                  source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=now - timedelta(hours=70)),
         Resource(type="boat", name="DEMO Rescue Boat C", lat=21.78, lon=87.75, capacity=12, availability="unknown",
                  source="DEMO SEED (not real)", maintainer="coordinator", last_verified_at=None),
+    ])
+    db.add_all([
+        ResponseTeam(name="DEMO Rescue Team Alpha (not real)", kind="rescue", base_label="DEMO base", capabilities=["boat", "swift_water"],
+                     supervisor="coordinator", created_by="DEMO SEED"),
+        ResponseTeam(name="DEMO Medical Team Beta (not real)", kind="medical", base_label="DEMO base", capabilities=["first_aid"],
+                     supervisor="coordinator", created_by="DEMO SEED"),
     ])
     db.commit()
 

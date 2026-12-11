@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
-from sqlalchemy import func, select
+from sqlalchemy import case, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -44,12 +44,13 @@ from .security import report_token, strip_jpeg_exif
 from .services import location as loc
 from .services.audit import add_audit, verify_chain
 from .services.ingest import ingest, run_pipeline
+from .services.lifecycle import STATUSES, allowed_next, check_transition, is_reopen
 from .services.priority import ORDER
 from .services.simulation import run_simulation
 from .services.verification import STATES
+from .team_routes import assignments_for_incident
 
 router = APIRouter(prefix="/api/v1")
-STATUSES = {"new", "triage", "needs_verification", "confirmed", "monitoring", "referred", "closed", "rejected"}
 OPERATOR_ROLES = ("operator", "supervisor")
 MEDIA_SIGNATURES: list[tuple[bytes, str, int]] = [
     (b"\xff\xd8\xff", "image/jpeg", 0), (b"\x89PNG\r\n\x1a\n", "image/png", 0), (b"\x1a\x45\xdf\xa3", "audio/webm", 0),
@@ -114,6 +115,19 @@ def incident_detail(db: Session, inc: Incident, redact: bool) -> dict[str, Any]:
         timeline.append({"at": _iso(c.sent_at), "kind": "clarification", "actor": c.sent_by, "text": c.text})
     for r in refs:
         timeline.append({"at": _iso(r.referred_at), "kind": "referral", "actor": r.referred_by, "text": f"Referred to {r.agency} via {r.method}"})
+    assigns = assignments_for_incident(db, inc.id)
+    if redact:  # free-text written by operators may contain sensitive operational detail
+        for a in assigns:
+            for f in ("objective", "last_update_note", "decision_reason"):
+                if a[f]:
+                    a[f] = "[REDACTED]"
+    for a in assigns:
+        timeline.append({"at": a["created_at"], "kind": "assignment_proposed", "actor": a["proposed_by"], "text": f"Proposed {a['team_name']}: {a['objective']}"})
+        for key, label in (("approved_at", "approved"), ("acknowledged_at", "acknowledged"), ("en_route_at", "en route"), ("on_site_at", "on site")):
+            if a[key]:
+                timeline.append({"at": a[key], "kind": f"assignment_{label.replace(' ', '_')}", "actor": a["decided_by"] if key == "approved_at" else a["last_update_by"], "text": f"{a['team_name']} {label}"})
+        if a["closed_at"]:
+            timeline.append({"at": a["closed_at"], "kind": f"assignment_{a['status']}", "actor": a["decided_by"] if a["status"] == "declined" else a["last_update_by"], "text": f"{a['team_name']} {a['status']}" + (f": {a['last_update_note'] or a['decision_reason']}" if (a["last_update_note"] or a["decision_reason"]) else "")})
     timeline.sort(key=lambda x: x["at"] or "")
 
     out.update({
@@ -133,6 +147,8 @@ def incident_detail(db: Session, inc: Incident, redact: bool) -> dict[str, Any]:
         "referrals": [{"id": r.id, "agency": r.agency, "method": r.method, "referred_by": r.referred_by, "at": _iso(r.referred_at), "outcome": r.outcome} for r in refs],
         "pending_approvals": [{"id": a.id, "action": a.action, "proposed_value": a.proposed_value, "requested_by": a.requested_by, "reason": a.reason} for a in approvals],
         "timeline": timeline,
+        "assignments": assigns,
+        "allowed_next_statuses": allowed_next(inc.status),
     })
     return out
 
@@ -274,7 +290,10 @@ def list_incidents(priority: str | None = None, status: str | None = None, categ
                    limit: int = 100, offset: int = 0,
                    user: User = Depends(require("operator", "supervisor", "admin", "auditor", "partner")),
                    db: Session = Depends(get_db)) -> dict[str, Any]:
-    stmt = select(Incident).where(Incident.is_simulated.is_(simulated))
+    limit, offset = max(1, min(limit, 200)), max(0, offset)
+    redact = user.role in ("auditor", "partner") or (user.role == "admin" and active_break_glass(db, user.id) is None)
+    rank = case(*[(Incident.current_priority == k, v) for k, v in ORDER.items()], else_=0)
+    stmt = select(Incident).join(Report, Report.id == Incident.primary_report_id).where(Incident.is_simulated.is_(simulated))
     if user.scope_region and user.scope_region != "*":
         stmt = stmt.where(Incident.region == user.scope_region)
     if user.role == "partner":
@@ -286,18 +305,28 @@ def list_incidents(priority: str | None = None, status: str | None = None, categ
         stmt = stmt.where(Incident.status == status)
     if category:
         stmt = stmt.where(Incident.category == category)
-    rows = db.execute(stmt).scalars().all()
-    items = [incident_summary(db, i) for i in rows]
-    if verification:
-        items = [i for i in items if i["verification"] == verification]
     if q:
-        items = [i for i in items if q.lower() in (i["snippet"] + " " + (i["location"] or {}).get("label", "") ).lower()]
-    items.sort(key=lambda i: (-ORDER[i["priority"]], i["received_at"]))
-    redact = user.role in ("auditor", "partner") or (user.role == "admin" and active_break_glass(db, user.id) is None)
+        needle = f"%{q.lower()}%"
+        loc_match = exists().where(
+            Location.report_id == Report.id, Location.role == "incident", Location.superseded.is_(False),
+            func.lower(Location.label).like(needle),
+        )
+        # Redacted roles must not be able to probe hidden report text through search.
+        stmt = stmt.where(loc_match if redact else or_(func.lower(Report.original_text).like(needle), loc_match))
+    stmt = stmt.order_by(rank.desc(), Report.submitted_at.asc())
+
+    if verification:
+        # Verification state is derived from the latest run, so this one filter is applied after
+        # loading the (already SQL-filtered) candidates. All other filters and paging stay in SQL.
+        items = [i for i in (incident_summary(db, inc) for inc in db.execute(stmt).scalars().all()) if i["verification"] == verification]
+        total, page = len(items), items[offset:offset + limit]
+    else:
+        total = db.execute(select(func.count()).select_from(stmt.order_by(None).subquery())).scalar_one()
+        page = [incident_summary(db, inc) for inc in db.execute(stmt.limit(limit).offset(offset)).scalars().all()]
     if redact:
-        for i in items:
+        for i in page:
             i["snippet"] = ""
-    return {"total": len(items), "items": items[offset:offset + min(limit, 200)], "simulated": simulated}
+    return {"total": total, "items": page, "simulated": simulated, "limit": limit, "offset": offset}
 
 
 @router.get("/incidents/{incident_id}")
@@ -369,6 +398,11 @@ def decide(
             raise HTTPException(422, f"Status must be one of {sorted(STATUSES)}")
         if inc.is_simulated and body.value == "referred":
             raise HTTPException(409, "Simulated incidents cannot enter live referral or assignment workflows")
+        problem = check_transition(inc.status, body.value)
+        if problem:
+            raise HTTPException(409, problem)
+        if is_reopen(inc.status, body.value):
+            add_audit(db, user.username, "incident.reopened", "incident", inc.id, reason=body.reason, detail={"from": inc.status})
         if body.value == "rejected" and inc.current_priority == "critical":
             req = ApprovalRequest(
                 action="reject_critical", entity_type="incident", entity_id=inc.id,

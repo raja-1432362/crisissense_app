@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -422,29 +422,56 @@ class Advisory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+ACTIVE_ASSIGNMENT_STATES = ("approved", "acknowledged", "en_route", "on_site")
+_ACTIVE_SQL = "status IN ('approved','acknowledged','en_route','on_site')"
+
+
 class ResponseTeam(Base):
+    """A field response team (spec §14). Unknown values stay NULL; nothing is defaulted to 0."""
+
     __tablename__ = "response_teams"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
-    name: Mapped[str] = mapped_column(String(120), index=True)
-    unit_type: Mapped[str] = mapped_column(String(40), default="rescue")  # rescue|medical|boat|fire|ndr_team
-    district: Mapped[str] = mapped_column(String(80), default="National")
-    home_base: Mapped[str] = mapped_column(String(120), default="Staging Hub")
-    lead_name: Mapped[str] = mapped_column(String(80), default="Team Lead")
-    member_count: Mapped[int] = mapped_column(Integer, default=4)
-    capabilities: Mapped[str] = mapped_column(String(240), default="Swift-water & first aid")
-    status: Mapped[str] = mapped_column(String(24), default="available")
-    assigned_incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id"), nullable=True, index=True)
-    last_checkin_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    kind: Mapped[str] = mapped_column(String(20), default="rescue")  # rescue|medical|fire|relief|engineering|other
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    base_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    base_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    base_lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    capabilities: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    member_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL = unknown
+    supervisor: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="available", index=True)
+    status_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status_changed_by: Mapped[str] = mapped_column(String(80), default="system")
+    created_by: Mapped[str] = mapped_column(String(80), default="system")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
-class FieldUpdate(Base):
-    __tablename__ = "field_updates"
+class TeamAssignment(Base):
+    """Links a team to an incident. Nothing is dispatched until a *different* human approves it."""
+
+    __tablename__ = "team_assignments"
+    __table_args__ = (
+        # DB-level double-booking guard: a team may hold at most one active assignment.
+        Index("uq_team_one_active_assignment", "team_id", unique=True,
+              sqlite_where=text(_ACTIVE_SQL), postgresql_where=text(_ACTIVE_SQL)),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id"), index=True)
     team_id: Mapped[str] = mapped_column(ForeignKey("response_teams.id"), index=True)
-    incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id"), nullable=True, index=True)
-    actor: Mapped[str] = mapped_column(String(80))
-    status: Mapped[str] = mapped_column(String(24))
-    note: Mapped[str] = mapped_column(Text)
-    hazard_flag: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(16), default="proposed", index=True)
+    objective: Mapped[str] = mapped_column(Text)
+    proposed_by: Mapped[str] = mapped_column(String(80))
+    proposal_source: Mapped[str] = mapped_column(String(16), default="operator")  # operator|ai_suggestion (still human-proposed)
+    decided_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # System-generated timestamps (distinct from any manually entered estimate; spec §22).
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    en_route_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    on_site_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_update_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    last_update_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_update_source: Mapped[str | None] = mapped_column(String(24), nullable=True)  # control_room|manual_checkin

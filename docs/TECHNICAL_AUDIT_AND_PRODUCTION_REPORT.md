@@ -28,10 +28,11 @@
 - **Night Replay (`simulate-night`) & Synthetic Disaster Simulator (`/simulation/run`):** Explicitly tagged `is_simulated=True` / `simulated=True` and isolated from live referrals and release gates.
 
 ## 5. Missing Backend Functionality for Full Government Production
-- Dedicated **Field Response Team** entity (team roster, capabilities, `en_route`/`on_site`/`returning` lifecycle, field photo updates).
-- Strict **Incident State-Machine Transition Validator** rejecting invalid status jumps across all 10 lifecycle stages.
+- ~~Dedicated **Field Response Team** entity~~ — **Added** (`team_routes.py`, `ResponseTeam`, `TeamAssignment`): roster, capabilities, `assigned → mobilizing → en_route → on_site → returning` lifecycle, four-eyes approval, DB-enforced single active assignment per team. *Still missing:* a dedicated field-responder role/mobile UI (progress is recorded by control-room staff as manual check-ins) and field photo upload against an assignment.
+- ~~Strict **Incident State-Machine Transition Validator**~~ — **Added** (`services/lifecycle.py`) for the 8 statuses the system actually uses; reopen from `closed`/`rejected` is only to `triage` and is audited as `incident.reopened`.
 - **PDF/Excel** server-side report generation (currently JSON SitRep + CSV analytics export).
-- **Alembic** schema migrations (currently `Base.metadata.create_all(engine)`).
+- **Alembic** schema migrations (currently `Base.metadata.create_all(engine)`; the new tables are additive so existing databases pick them up on start, but any future column change needs real migrations).
+- Resource **allocation/reservation** (requested vs confirmed quantity, transaction-safe booking). `Resource` currently only has capacity/availability.
 
 ## 6. Security Vulnerabilities & Mitigations Applied
 - **Fixed in this repo:** Replaced `allow_origins=["*"]` with explicit `ALLOWED_ORIGINS` + Vercel regex; updated `Referrer-Policy` to `strict-origin-when-cross-origin`; added HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and CSP.
@@ -42,7 +43,7 @@
 
 ## 8. Performance & Scalability
 - Frontend uses `React.lazy` route splitting + vendor chunks (`react-vendor`, `leaflet-vendor`, `firebase-vendor`).
-- Backend ingestion persists first and offloads AI/location/dedupe enrichment to `BackgroundTasks`. Multi-worker scale requires moving `BackgroundTasks` to a durable queue (Redis/Celery or Cloud Tasks) and adding pagination on `/incidents`.
+- Backend ingestion persists first and offloads AI/location/dedupe enrichment to `BackgroundTasks`. Multi-worker scale requires moving `BackgroundTasks` to a durable queue (Redis/Celery or Cloud Tasks). (`/incidents` now paginates in SQL; only the `verification` filter still post-filters in Python.)
 
 ## 9. Production-Readiness Matrix
 
@@ -56,4 +57,7 @@
 | Live SSE push in Control Room UI | **Partially Implemented** | Backend `/stream` exists; UI polls every 6s |
 | PostgreSQL/PostGIS + Alembic + Redis rate limit | **Not Implemented** | Currently SQLAlchemy (`sqlite` default) + in-memory rate limiter |
 | Outbound SMS / FCM / Malware AV scanning | **Blocked by External Dependencies** | Requires carrier credentials, FCM project keys, and ClamAV service |
-| Field Response Team dispatch module & PDF export | **Not Implemented** | Recommended for Phase 2 before government field rollout |
+| Field response teams & assignments (approval-gated) | **Completed & Verified** (control-room recorded) | `team_routes.py`, `tests/test_lifecycle_and_teams.py` (19 tests), `frontend/src/__tests__/teams.test.tsx` |
+| Incident lifecycle state machine | **Completed & Verified** | `services/lifecycle.py`, `test_status_transitions_and_reopen_are_enforced` |
+| DB-level pagination/filtering on `/incidents` | **Completed & Verified** | `api.py:list_incidents`, `test_incident_pagination_is_stable_and_priority_ordered` |
+| Field responder role / mobile field UI, PDF export, resource allocation | **Not Implemented** | See `docs/SPEC_GAP_ANALYSIS.md` |

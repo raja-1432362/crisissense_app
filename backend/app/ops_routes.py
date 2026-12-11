@@ -54,6 +54,7 @@ from .schemas import (
 )
 from .security import report_token
 from .services.audit import add_audit
+from .services.lifecycle import check_transition
 from .services.night_sim import control_night
 from .services.night_sim import get_state as night_state
 from .services.trust_eval import run_trust_evaluation
@@ -367,6 +368,9 @@ def decide_approval(
             inc.current_priority = req.proposed_value
             inc.version += 1
         elif inc and req.action == "reject_critical":
+            problem = check_transition(inc.status, "rejected")
+            if problem:
+                raise HTTPException(409, f"Approval cannot be applied: {problem}")
             inc.status = "rejected"
             inc.version += 1
 
