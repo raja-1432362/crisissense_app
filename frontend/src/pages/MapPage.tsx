@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PageShell } from '../components/PageShell';
 import { StaffLoginCard } from '../components/StaffLoginCard';
 import { apiFetch, getAuth } from '../lib/api';
+import { getTileConfig, type TileMode } from '../lib/mapTiles';
 
 interface MapIncident {
   id: string;
@@ -33,7 +34,7 @@ export default function MapPage() {
   const [items, setItems] = useState<MapIncident[]>([]);
   const [selected, setSelected] = useState<MapIncident | null>(null);
   const [showSim, setShowSim] = useState(false);
-  const [tileMode, setTileMode] = useState<'road' | 'sat' | 'topo'>('road');
+  const [tileMode, setTileMode] = useState<TileMode>('road');
   const [showShelters, setShowShelters] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const [locMsg, setLocMsg] = useState('');
@@ -65,14 +66,12 @@ export default function MapPage() {
       zoomControl: true,
       preferCanvas: true,
     });
-    const baseTile = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-      {
-        attribution: '&copy; Esri',
-        maxZoom: 16,
-        updateWhenIdle: true,
-      },
-    ).addTo(map);
+    const initial = getTileConfig('road');
+    const baseTile = L.tileLayer(initial.url, {
+      attribution: initial.attribution,
+      maxZoom: initial.maxZoom,
+      updateWhenIdle: true,
+    }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     const shelterLayer = L.layerGroup().addTo(map);
     const userLayer = L.layerGroup().addTo(map);
@@ -97,22 +96,12 @@ export default function MapPage() {
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    const urls: Record<'road' | 'sat' | 'topo', { url: string; attr: string }> = {
-      road: {
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        attr: '&copy; Esri Dark Gray Canvas',
-      },
-      sat: {
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        attr: '&copy; Esri World Imagery',
-      },
-      topo: {
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-        attr: '&copy; Esri World Topo',
-      },
-    };
-    const cfg = urls[tileMode];
-    tileLayerRef.current = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 18, updateWhenIdle: true }).addTo(map);
+    const cfg = getTileConfig(tileMode);
+    tileLayerRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: cfg.maxZoom,
+      updateWhenIdle: true,
+    }).addTo(map);
     tileLayerRef.current.bringToBack();
   }, [tileMode]);
 

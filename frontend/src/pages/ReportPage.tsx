@@ -1,6 +1,8 @@
 import { MapPin, Mic, RefreshCw, ShieldAlert, Trash2, Volume2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { PageShell } from '../components/PageShell';
+
+const LocationPickerMap = lazy(() => import('../components/LocationPickerMap'));
 import { API_BASE, apiFetch, getAuth, setAuth } from '../lib/api';
 import { isFirebaseConfigured, signInWithGoogleFirebase } from '../lib/firebase';
 import { LANGS, LangCode, tr } from '../lib/i18n';
@@ -598,6 +600,17 @@ export default function ReportPage() {
               </button>
             </div>
             {gpsStatus && <p className="font-manrope text-[12px] text-[#AFDDFF] mb-2">{gpsStatus}</p>}
+            {!lowData && (
+              <Suspense fallback={<div className="h-[220px] border border-white/15 flex items-center justify-center text-[12px] text-white/50">Loading interactive map...</div>}>
+                <LocationPickerMap
+                  gps={gps}
+                  onPick={(coords) => {
+                    setGps(coords);
+                    setGpsStatus(`Map pin set (${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}).`);
+                  }}
+                />
+              </Suspense>
+            )}
             {candidates.length > 0 && (
               <div className="space-y-1.5 border border-white/15 p-3">
                 {candidates.map((c) => (

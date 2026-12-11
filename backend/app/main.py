@@ -78,7 +78,7 @@ async def guard(request: Request, call_next: Callable[[Request], Awaitable[Respo
     resp.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
-        "img-src 'self' data: blob: https://*.googleusercontent.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org https://server.arcgisonline.com; "
+        "img-src 'self' data: blob: https://*.googleusercontent.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org https://server.arcgisonline.com https://api.maptiler.com; "
         "media-src 'self' blob: https://d8j0ntlcm91z4.cloudfront.net; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://db.onlinewebfonts.com; "
         "font-src 'self' https://fonts.gstatic.com https://db.onlinewebfonts.com data:; "
