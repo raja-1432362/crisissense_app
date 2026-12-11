@@ -42,8 +42,10 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
           <button
             type="button"
             onClick={() => go('/')}
-            className="font-graphik text-white text-[18px] md:text-[21px] leading-[21px] whitespace-nowrap anim-fade-up text-left"
-            style={{ animationDelay: '200ms' }}
+            className={`font-graphik text-white text-[18px] md:text-[21px] leading-[21px] whitespace-nowrap text-left ${
+              absolute ? 'anim-fade-up' : ''
+            }`}
+            style={absolute ? { animationDelay: '200ms' } : undefined}
           >
             CRISISSENSE // IN
           </button>
@@ -56,8 +58,8 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
                   key={item.number}
                   type="button"
                   onClick={() => go(item.path)}
-                  className="flex items-center gap-[3px] anim-fade-up"
-                  style={{ animationDelay: item.delay }}
+                  className={`flex items-center gap-[3px] ${absolute ? 'anim-fade-up' : ''}`}
+                  style={absolute ? { animationDelay: item.delay } : undefined}
                 >
                   <span className="font-manrope text-[#AFDDFF]/80 text-[13px] leading-[15.6px]">
                     {item.number}.

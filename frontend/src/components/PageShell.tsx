@@ -21,7 +21,7 @@ export function PageShell({
       <TopNav absolute={false} />
 
       <main className="relative z-10 px-5 md:px-[35px] pb-16 pt-4">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-6 mb-8 anim-fade-up">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-6 mb-8">
           <div>
             <span className="font-manrope text-[#AFDDFF] text-[13px] leading-[15.6px] block mb-2">
               {tag}
