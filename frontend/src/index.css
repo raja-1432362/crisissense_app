@@ -30,3 +30,35 @@ html, body { background: #000; color: #fff; color-scheme: dark; overflow-x: hidd
   outline: 2px solid #AFDDFF;
   outline-offset: 2px;
 }
+
+html.light-mode,
+html.light-mode body {
+  background: #f4f6f9;
+  color: #0f172a;
+  color-scheme: light;
+}
+
+html.light-mode .bg-black {
+  background-color: #ffffff !important;
+  color: #0f172a;
+}
+
+html.light-mode .text-white {
+  color: #0f172a !important;
+}
+
+html.light-mode .text-white\/50,
+html.light-mode .text-white\/60,
+html.light-mode .text-white\/70 {
+  color: #475569 !important;
+}
+
+html.light-mode .border-white\/15,
+html.light-mode .border-white\/20,
+html.light-mode .border-white\/25 {
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+
+html.light-mode .text-\[\#AFDDFF\] {
+  color: #0369a1 !important;
+}

@@ -962,6 +962,67 @@ export default function ControlPage() {
                   </div>
                 )}
               </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="border border-white/20 p-6 bg-black space-y-4">
+                  <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ SEVERITY_COMPOSITION ]</span>
+                  <div className="w-full h-5 flex border border-white/15 overflow-hidden">
+                    {(() => {
+                      const total = Math.max(1, analytics.total_live);
+                      const segs = [
+                        { key: 'critical', color: 'bg-red-500', val: analytics.by_priority.critical ?? 0 },
+                        { key: 'high', color: 'bg-[#AFDDFF]', val: analytics.by_priority.high ?? 0 },
+                        { key: 'medium', color: 'bg-white/70', val: analytics.by_priority.medium ?? 0 },
+                        { key: 'low', color: 'bg-white/25', val: analytics.by_priority.low ?? 0 },
+                      ];
+                      return segs.map((s) =>
+                        s.val > 0 ? (
+                          <div
+                            key={s.key}
+                            className={`${s.color} h-full`}
+                            style={{ width: `${(s.val / total) * 100}%` }}
+                            title={`${s.key}: ${s.val}`}
+                          />
+                        ) : null,
+                      );
+                    })()}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 font-manrope text-[12px]">
+                    {(['critical', 'high', 'medium', 'low'] as const).map((k) => (
+                      <div key={k} className="flex justify-between border-b border-white/10 pb-1">
+                        <span className="uppercase text-white/60">{k}</span>
+                        <span className="text-white">{analytics.by_priority[k] ?? 0}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border border-white/20 p-6 bg-black space-y-3">
+                  <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ CATEGORY_&_VERIFICATION_BREAKDOWN ]</span>
+                  {Object.entries(
+                    items.reduce<Record<string, number>>((acc, i) => {
+                      acc[i.category] = (acc[i.category] || 0) + 1;
+                      return acc;
+                    }, {}),
+                  ).map(([cat, cnt]) => {
+                    const maxCat = Math.max(1, items.length);
+                    return (
+                      <div key={cat} className="space-y-1">
+                        <div className="flex justify-between font-manrope text-[12px]">
+                          <span className="uppercase text-white/80">{cat}</span>
+                          <span className="text-[#AFDDFF]">{cnt}</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-white/10">
+                          <div className="h-full bg-[#AFDDFF]" style={{ width: `${(cnt / maxCat) * 100}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {items.length === 0 && (
+                    <p className="font-manrope text-[12px] text-white/50">No live incidents in queue yet.</p>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 

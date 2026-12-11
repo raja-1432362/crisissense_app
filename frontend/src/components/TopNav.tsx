@@ -1,4 +1,4 @@
-import { Menu, MessageSquare, Shield, X } from 'lucide-react';
+import { Menu, MessageSquare, Moon, Shield, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch, getAuth } from '../lib/api';
@@ -17,7 +17,23 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
   const [chatErr, setChatErr] = useState('');
   const [chatHistory, setChatHistory] = useState<{ q: string; a: string }[]>([]);
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [lightMode, setLightMode] = useState(() => {
+    try {
+      return localStorage.getItem('cs-theme') === 'light';
+    } catch {
+      return false;
+    }
+  });
   const auth = getAuth();
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('light-mode', lightMode);
+    try {
+      localStorage.setItem('cs-theme', lightMode ? 'light' : 'dark');
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [lightMode]);
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -98,6 +114,14 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
           <span className="font-manrope bg-[#AFDDFF] rounded-[3px] px-[5px] py-[2px] text-black text-[13px] leading-[15.6px]">
             SRS_V1.1_READY
           </span>
+          <button
+            type="button"
+            onClick={() => setLightMode((v) => !v)}
+            aria-label={lightMode ? 'Switch to dark mode' : 'Switch to light mode'}
+            className="border border-white/25 text-white px-2 py-1 font-manrope text-[12px] flex items-center gap-1 hover:border-[#AFDDFF]"
+          >
+            {lightMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+          </button>
           <button
             type="button"
             onClick={() => setChatOpen((v) => !v)}
