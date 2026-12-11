@@ -264,10 +264,11 @@ def step_up(
         add_audit(db, user.username, "auth.step_up_failed", "session", sess.id)
         db.commit()
         raise HTTPException(401, "Invalid verification code")
-    sess.step_up_at = datetime.now(UTC)
+    now = datetime.now(UTC)
+    sess.step_up_at = now
     add_audit(db, user.username, "auth.step_up", "session", sess.id)
     db.commit()
-    return {"step_up_at": sess.step_up_at.isoformat(), "valid_for_sec": settings.step_up_fresh_sec}
+    return {"step_up_at": now.isoformat(), "valid_for_sec": settings.step_up_fresh_sec}
 
 
 @auth_router.get("/me/sessions")

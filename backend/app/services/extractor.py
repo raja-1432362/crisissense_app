@@ -100,7 +100,7 @@ def gemini_extract(text: str) -> ExtractionPayload:
         model=settings.gemini_model, contents=prompt,
         config={"response_mime_type": "application/json", "response_schema": ExtractionPayload, "temperature": 0},
     )
-    return ExtractionPayload.model_validate_json(resp.text)
+    return ExtractionPayload.model_validate_json(resp.text or "{}")
 
 
 def extract(text: str, hint: str | None = None) -> tuple[ExtractionPayload, str, str | None]:

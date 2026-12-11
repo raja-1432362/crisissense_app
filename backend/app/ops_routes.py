@@ -660,10 +660,11 @@ def approve_config(
     cfg.approver = sup.username
     cfg.domain_advisor_signoff = body.domain_advisor_signoff
     cfg.status = "active"
-    cfg.effective_at = datetime.now(UTC)
+    now = datetime.now(UTC)
+    cfg.effective_at = now
     add_audit(db, sup.username, "config.approved", "config", cfg.id, detail={"kind": cfg.kind, "version": cfg.version})
     db.commit()
-    return {"id": cfg.id, "status": cfg.status, "effective_at": cfg.effective_at.isoformat()}
+    return {"id": cfg.id, "status": cfg.status, "effective_at": now.isoformat()}
 
 
 @ops_router.post("/admin/config/{config_id}/rollback")

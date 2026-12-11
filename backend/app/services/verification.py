@@ -19,6 +19,7 @@ class SearchProvider(Protocol):
 
     def search(self, claim: str) -> list[dict[str, Any]]:
         """Return dicts: url,title,publisher,published_at,excerpt,relation(supports|contradicts|neutral),is_official."""
+        ...
 
 
 class NullProvider:
