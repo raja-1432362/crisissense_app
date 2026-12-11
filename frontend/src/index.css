@@ -26,27 +26,28 @@ html, body { background: #000; color: #fff; color-scheme: dark; overflow-x: hidd
 .anim-grid-h      { opacity: 0; transform-origin: left; animation: gridRevealH 1.2s cubic-bezier(0.16,1,0.3,1) forwards; }
 .anim-draw-line   { stroke-dasharray: 100; stroke-dashoffset: 100; animation: drawLine 1s cubic-bezier(0.16,1,0.3,1) forwards; }
 
-@keyframes pulseAlert {
-  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
-  70% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+@keyframes radarRing {
+  0% { transform: scale(0.6); opacity: 0.85; }
+  100% { transform: scale(2.2); opacity: 0; }
 }
 
-.cs-alert-pin {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.cs-pin-wrap {
+  position: relative;
+  width: 32px;
+  height: 40px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+
+.cs-pin-radar {
+  position: absolute;
+  left: 7px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
-  color: #ffffff;
-  font-weight: 700;
-  font-size: 13px;
-  border: 2px solid #000000;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-}
-
-.cs-alert-critical {
-  background: #ef4444;
-  animation: pulseAlert 1.6s infinite;
+  background: rgba(220, 38, 38, 0.55);
+  animation: radarRing 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
 }
 
 :focus-visible {

@@ -117,13 +117,14 @@ export default function MapPage() {
       .then((res) => {
         for (const r of res.items) {
           if (r.lat == null || r.lon == null) continue;
-          L.circleMarker([r.lat, r.lon], {
-            radius: 6,
-            color: '#AFDDFF',
-            weight: 2,
-            fillColor: '#000',
-            fillOpacity: 0.9,
-          })
+          const badge = r.type === 'hospital' ? 'H' : r.type === 'boat' ? 'B' : 'S';
+          const sIcon = L.divIcon({
+            className: '',
+            iconSize: [22, 22],
+            iconAnchor: [11, 11],
+            html: `<div style="width:22px;height:22px;background:#0f172a;border:1.5px solid #AFDDFF;color:#AFDDFF;font:600 11px/19px Manrope,sans-serif;text-align:center;box-shadow:0 2px 5px rgba(0,0,0,0.5);">${badge}</div>`,
+          });
+          L.marker([r.lat, r.lon], { icon: sIcon })
             .bindTooltip(`${r.name} (${r.type}) · ${r.availability} · cap ${r.capacity ?? 'N/A'}`)
             .addTo(sl);
         }
@@ -153,13 +154,17 @@ export default function MapPage() {
         circle.addTo(layer);
       }
       const isCrit = i.priority === 'critical';
-      const symbol = isCrit ? '!' : i.priority === 'high' ? '▲' : '●';
-      const bg = isCrit ? '#ef4444' : i.priority === 'high' ? '#f59e0b' : i.priority === 'medium' ? '#0284c7' : '#64748b';
+      const fill = isCrit ? '#dc2626' : i.priority === 'high' ? '#ea580c' : i.priority === 'medium' ? '#0284c7' : '#475569';
+      const innerGlyph = isCrit
+        ? '<rect x="14.7" y="8" width="2.6" height="8.5" rx="1" fill="#fff"/><circle cx="16" cy="19.5" r="1.5" fill="#fff"/>'
+        : i.priority === 'high'
+          ? '<path d="M16 8.5L21.5 18.5H10.5L16 8.5Z" fill="#fff"/>'
+          : '<circle cx="16" cy="14" r="3.5" fill="#fff"/>';
       const icon = L.divIcon({
         className: '',
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-        html: `<div class="cs-alert-pin ${isCrit ? 'cs-alert-critical' : ''}" style="width:28px;height:28px;background:${bg};">${symbol}</div>`,
+        iconSize: [32, 40],
+        iconAnchor: [16, 38],
+        html: `<div class="cs-pin-wrap">${isCrit ? '<span class="cs-pin-radar"></span>' : ''}<svg viewBox="0 0 32 40" width="32" height="40" xmlns="http://www.w3.org/2000/svg"><path d="M16 1C8.3 1 2 7.3 2 15c0 9.8 14 23.5 14 23.5S30 24.8 30 15C30 7.3 23.7 1 16 1Z" fill="${fill}" stroke="#ffffff" stroke-width="1.8"/>${innerGlyph}</svg></div>`,
       });
       const marker = L.marker([i.location.lat, i.location.lon], { icon });
       marker.on('click', () => setSelected(i));
