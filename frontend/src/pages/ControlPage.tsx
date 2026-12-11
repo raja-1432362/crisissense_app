@@ -59,7 +59,7 @@ interface HandoverItem {
 
 export default function ControlPage() {
   const [auth, setAuthState] = useState(getAuth());
-  const [tab, setTab] = useState<'queue' | 'analytics' | 'advisories' | 'copilot' | 'sms' | 'approvals' | 'handovers' | 'resources'>('queue');
+  const [tab, setTab] = useState<'queue' | 'analytics' | 'advisories' | 'teams' | 'copilot' | 'sms' | 'approvals' | 'handovers' | 'resources'>('queue');
   const [sim, setSim] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -79,6 +79,12 @@ export default function ControlPage() {
   const [hoSummary, setHoSummary] = useState('');
   const [resources, setResources] = useState<{ id: string; name: string; type: string; availability: string; capacity: number | null; source: string; stale: boolean }[]>([]);
   const [resFilter, setResFilter] = useState<'all' | 'hospital' | 'shelter' | 'supply'>('all');
+  const [teams, setTeams] = useState<{ id: string; name: string; unit_type: string; district: string; home_base: string; lead_name: string; member_count: number; status: string; assigned_incident_id: string | null }[]>([]);
+  const [teamName, setTeamName] = useState('');
+  const [teamType, setTeamType] = useState('rescue');
+  const [teamDistrict, setTeamDistrict] = useState('All-India');
+  const [teamLead, setTeamLead] = useState('');
+  const [checkinNote, setCheckinNote] = useState('');
   const [nightSim, setNightSim] = useState<{ cursor: number; total: number; currentClockIst: string; phase: string; speed: number; playing: boolean; completed: boolean } | null>(null);
   const [weather, setWeather] = useState<{ label: string; temperature_c: number | null; wind_kmh: number | null; precipitation_mm: number | null; pressure_hpa?: number | null; flood_risk?: string; source: string } | null>(null);
   const [analytics, setAnalytics] = useState<{ total_live: number; by_priority: Record<string, number>; hourly: { hour: string; critical: number; high: number; medium: number; low: number; total: number }[] } | null>(null);
@@ -137,6 +143,7 @@ export default function ControlPage() {
     }
     if (tab === 'analytics') apiFetch<typeof analytics>('/analytics/overview').then(setAnalytics).catch(() => {});
     if (tab === 'advisories') apiFetch<{ items: typeof advisories }>('/advisories').then((r) => setAdvisories(r.items)).catch(() => {});
+    if (tab === 'teams') apiFetch<{ items: typeof teams }>('/teams').then((r) => setTeams(r.items)).catch(() => {});
     if (tab === 'approvals') apiFetch<{ items: ApprovalItem[] }>('/approvals?status=pending').then((r) => setApprovals(r.items)).catch(() => {});
     if (tab === 'handovers') apiFetch<{ items: HandoverItem[] }>('/handovers').then((r) => setHandovers(r.items)).catch(() => {});
     if (tab === 'resources') apiFetch<{ items: typeof resources }>('/resources').then((r) => setResources(r.items)).catch(() => {});
@@ -284,7 +291,7 @@ export default function ControlPage() {
 
           {/* Tabs */}
           <div className="flex flex-wrap gap-2 mb-6 border-b border-white/15 pb-4">
-            {(['queue', 'analytics', 'advisories', 'copilot', 'sms', 'approvals', 'handovers', 'resources'] as const).map((t) => (
+            {(['queue', 'analytics', 'advisories', 'teams', 'copilot', 'sms', 'approvals', 'handovers', 'resources'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -1093,6 +1100,143 @@ export default function ControlPage() {
                       )}
                     </div>
                   ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'teams' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await apiFetch('/teams', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      name: teamName,
+                      unit_type: teamType,
+                      district: teamDistrict,
+                      lead_name: teamLead || 'Team Lead',
+                    }),
+                  });
+                  setTeamName('');
+                  setTeamLead('');
+                  const res = await apiFetch<{ items: typeof teams }>('/teams');
+                  setTeams(res.items);
+                  setMsg('Response team registered.');
+                }}
+                className="lg:col-span-4 border border-white/20 p-6 space-y-4 bg-black"
+              >
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ REGISTER_RESPONSE_TEAM ]</span>
+                <input
+                  type="text"
+                  required
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  placeholder="Team Name (e.g. NDRF Boat Unit 4)"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={teamType}
+                    onChange={(e) => setTeamType(e.target.value)}
+                    className="bg-black border border-white/25 px-3 py-2 text-[12px]"
+                  >
+                    <option value="rescue">rescue</option>
+                    <option value="boat">boat</option>
+                    <option value="medical">medical</option>
+                    <option value="fire">fire</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={teamDistrict}
+                    onChange={(e) => setTeamDistrict(e.target.value)}
+                    placeholder="District / Zone"
+                    className="bg-black border border-white/25 px-3 py-2 text-[12px]"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={teamLead}
+                  onChange={(e) => setTeamLead(e.target.value)}
+                  placeholder="Team Leader Name"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <button type="submit" className="bg-[#AFDDFF] text-black px-4 py-2 text-[12px] uppercase">
+                  Create Team
+                </button>
+              </form>
+
+              <div className="lg:col-span-8 border border-white/20 p-6 space-y-4 bg-black">
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ FIELD_RESPONSE_TEAMS ({teams.length}) ]</span>
+                <input
+                  type="text"
+                  value={checkinNote}
+                  onChange={(e) => setCheckinNote(e.target.value)}
+                  placeholder="Optional field check-in / assignment note (min 5 chars for assign)..."
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                {teams.length === 0 ? (
+                  <p className="font-manrope text-[13px] text-white/50">No response teams registered yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {teams.map((tm) => (
+                      <div key={tm.id} className="border border-white/15 p-4 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-manrope text-[14px] text-white font-medium">{tm.name}</span>
+                            <span className="font-manrope text-[12px] text-white/60 ml-2">
+                              {tm.unit_type} · {tm.district} · Lead: {tm.lead_name}
+                            </span>
+                          </div>
+                          <span className="px-2 py-0.5 text-[11px] bg-[#AFDDFF] text-black uppercase">{tm.status}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {selectedId && !tm.assigned_incident_id && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await apiFetch(`/teams/${tm.id}/assign`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    incident_id: selectedId,
+                                    reason: checkinNote.trim().length >= 5 ? checkinNote : 'Human operator dispatch assignment',
+                                  }),
+                                });
+                                const res = await apiFetch<{ items: typeof teams }>('/teams');
+                                setTeams(res.items);
+                                setMsg(`Assigned ${tm.name} to incident ${selectedId.slice(0, 8)}.`);
+                              }}
+                              className="border border-[#AFDDFF] text-[#AFDDFF] px-2.5 py-1 text-[11px]"
+                            >
+                              Assign to Selected ({selectedId.slice(0, 8)})
+                            </button>
+                          )}
+                          {(['en_route', 'on_site', 'returning', 'available'] as const).map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={async () => {
+                                await apiFetch(`/teams/${tm.id}/checkin`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    status: st,
+                                    note: checkinNote.trim().length >= 3 ? checkinNote : `Status updated to ${st}`,
+                                    hazard_flag: false,
+                                  }),
+                                });
+                                const res = await apiFetch<{ items: typeof teams }>('/teams');
+                                setTeams(res.items);
+                              }}
+                              className="border border-white/20 px-2.5 py-1 text-[11px] hover:border-[#AFDDFF]"
+                            >
+                              {st}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>

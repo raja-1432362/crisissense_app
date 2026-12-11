@@ -15,6 +15,7 @@ from .auth_routes import auth_router
 from .command_routes import command_router
 from .config import settings
 from .db import Base, SessionLocal, engine
+from .operations_routes import operations_router
 from .ops_routes import ops_router
 from .seed import seed_bootstrap_admins, seed_demo
 
@@ -48,6 +49,7 @@ app.include_router(router)
 app.include_router(auth_router)
 app.include_router(ops_router)
 app.include_router(command_router)
+app.include_router(operations_router)
 
 
 @app.middleware("http")

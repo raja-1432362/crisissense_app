@@ -420,3 +420,31 @@ class Advisory(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     published_by: Mapped[str] = mapped_column(String(80), default="Control Room")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ResponseTeam(Base):
+    __tablename__ = "response_teams"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    name: Mapped[str] = mapped_column(String(120), index=True)
+    unit_type: Mapped[str] = mapped_column(String(40), default="rescue")  # rescue|medical|boat|fire|ndr_team
+    district: Mapped[str] = mapped_column(String(80), default="National")
+    home_base: Mapped[str] = mapped_column(String(120), default="Staging Hub")
+    lead_name: Mapped[str] = mapped_column(String(80), default="Team Lead")
+    member_count: Mapped[int] = mapped_column(Integer, default=4)
+    capabilities: Mapped[str] = mapped_column(String(240), default="Swift-water & first aid")
+    status: Mapped[str] = mapped_column(String(24), default="available")
+    assigned_incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id"), nullable=True, index=True)
+    last_checkin_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class FieldUpdate(Base):
+    __tablename__ = "field_updates"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    team_id: Mapped[str] = mapped_column(ForeignKey("response_teams.id"), index=True)
+    incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id"), nullable=True, index=True)
+    actor: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str] = mapped_column(Text)
+    hazard_flag: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
