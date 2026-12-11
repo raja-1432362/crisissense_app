@@ -272,8 +272,25 @@ export default function ControlPage() {
           </div>
 
           {msg && (
-            <div className="border border-[#AFDDFF] bg-[#AFDDFF]/10 px-4 py-2.5 mb-6 font-manrope text-[13px]">
-              {msg}
+            <div className="border border-[#AFDDFF] bg-[#AFDDFF]/10 px-4 py-2.5 mb-6 font-manrope text-[13px] flex flex-wrap items-center justify-between gap-3">
+              <span>{msg}</span>
+              {auth.role === 'admin' && msg.toLowerCase().includes('break-glass') && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiFetch('/break-glass', {
+                      method: 'POST',
+                      body: JSON.stringify({ reason: 'Administrator emergency triage review', duration_hours: 1 }),
+                    });
+                    setMsg('Break-glass elevation active for 1 hour (audited).');
+                    await loadQueue();
+                    if (selectedId) await openDetail(selectedId);
+                  }}
+                  className="bg-[#AFDDFF] text-black px-3 py-1 text-[12px] uppercase"
+                >
+                  Activate Break-Glass (1h)
+                </button>
+              )}
             </div>
           )}
 
