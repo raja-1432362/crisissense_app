@@ -34,6 +34,7 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
   return (
     <>
       <nav
+        aria-label="Primary navigation"
         className={`${
           absolute ? 'absolute top-0 left-0' : 'relative'
         } w-full z-30 flex items-center px-5 md:px-[35px] py-5 md:py-[27px]`}
@@ -58,6 +59,7 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
                   key={item.number}
                   type="button"
                   onClick={() => go(item.path)}
+                  aria-current={active ? 'page' : undefined}
                   className={`flex items-center gap-[3px] ${absolute ? 'anim-fade-up' : ''}`}
                   style={absolute ? { animationDelay: item.delay } : undefined}
                 >
@@ -96,6 +98,7 @@ export function TopNav({ absolute = true }: { absolute?: boolean }) {
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Toggle menu"
+          aria-expanded={menuOpen}
           className="lg:hidden ml-auto relative w-[40px] h-[40px] flex items-center justify-center anim-fade-in"
           style={{ animationDelay: '400ms' }}
         >

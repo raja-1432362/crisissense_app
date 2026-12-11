@@ -37,6 +37,18 @@ class Settings:
     step_up_fresh_sec: int = int(os.getenv("STEP_UP_FRESH_SEC", "900"))
     unreviewed_critical_min: int = int(os.getenv("UNREVIEWED_CRITICAL_MIN", "5"))
     guidance_review_max_days: int = int(os.getenv("GUIDANCE_REVIEW_MAX_DAYS", "90"))
+    allowed_origins: list[str] = [
+        origin.strip()
+        for origin in os.getenv(
+            "ALLOWED_ORIGINS",
+            "https://crisissense-app.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080",
+        ).split(",")
+        if origin.strip()
+    ]
+    allowed_origin_regex: str = os.getenv(
+        "ALLOWED_ORIGIN_REGEX",
+        r"^https://crisissense-app[a-z0-9-]*\.vercel\.app$",
+    )
 
 
 settings = Settings()

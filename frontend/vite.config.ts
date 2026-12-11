@@ -10,6 +10,7 @@ export default defineConfig({
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
           'leaflet-vendor': ['leaflet'],
+          'firebase-vendor': ['firebase/app', 'firebase/auth'],
         },
       },
     },

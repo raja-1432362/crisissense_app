@@ -38,10 +38,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="CrisisSense API", version="1.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.allowed_origins,
+    allow_origin_regex=settings.allowed_origin_regex,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Idempotency-Key", "X-Receipt-Token"],
 )
 app.include_router(router)
 app.include_router(auth_router)
@@ -73,6 +74,8 @@ async def guard(request: Request, call_next: Callable[[Request], Awaitable[Respo
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Permissions-Policy"] = "microphone=(self), geolocation=(self), camera=()"
+    resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
         "img-src 'self' data: blob: https://*.googleusercontent.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org; "
