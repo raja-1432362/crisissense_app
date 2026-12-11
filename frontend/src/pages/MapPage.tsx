@@ -65,11 +65,14 @@ export default function MapPage() {
       zoomControl: true,
       preferCanvas: true,
     });
-    const baseTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      maxZoom: 19,
-      updateWhenIdle: true,
-    }).addTo(map);
+    const baseTile = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: '&copy; Esri',
+        maxZoom: 16,
+        updateWhenIdle: true,
+      },
+    ).addTo(map);
     const layer = L.layerGroup().addTo(map);
     const shelterLayer = L.layerGroup().addTo(map);
     const userLayer = L.layerGroup().addTo(map);
@@ -95,9 +98,18 @@ export default function MapPage() {
       map.removeLayer(tileLayerRef.current);
     }
     const urls: Record<'road' | 'sat' | 'topo', { url: string; attr: string }> = {
-      road: { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attr: '&copy; OpenStreetMap &copy; CARTO' },
-      sat: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: '&copy; Esri World Imagery' },
-      topo: { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attr: '&copy; OpenStreetMap &copy; CARTO' },
+      road: {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        attr: '&copy; Esri Dark Gray Canvas',
+      },
+      sat: {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        attr: '&copy; Esri World Imagery',
+      },
+      topo: {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        attr: '&copy; Esri World Topo',
+      },
     };
     const cfg = urls[tileMode];
     tileLayerRef.current = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 18, updateWhenIdle: true }).addTo(map);
