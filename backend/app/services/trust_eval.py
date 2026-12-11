@@ -1,9 +1,11 @@
-"""Trust & Evaluation Center metrics (Promptwars): confusion matrix, per-language accuracy, PII/injection checks."""
+"""Trust & Evaluation Center metrics: confusion matrix, per-language accuracy, PII/injection checks."""
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
+from ..config import settings
 from .extractor import rules_extract
 from .priority import assess
 from .security_guard import inspect_and_guard
@@ -23,7 +25,36 @@ LABELLED_SET: list[dict[str, str]] = [
 ]
 
 
-def run_trust_evaluation() -> dict[str, Any]:
+def _load_split_cases(split: str) -> list[dict[str, str]]:
+    if split == "core":
+        return LABELLED_SET
+    heldout_path = settings.data_dir / "eval-heldout.json"
+    dev_path = settings.data_dir / "eval-dev.json"
+    rows: list[dict[str, Any]] = []
+    if split in ("heldout", "all") and heldout_path.exists():
+        rows.extend(json.loads(heldout_path.read_text(encoding="utf-8")))
+    if split in ("dev", "all") and dev_path.exists():
+        rows.extend(json.loads(dev_path.read_text(encoding="utf-8")))
+    if not rows:
+        return LABELLED_SET
+    out: list[dict[str, str]] = []
+    for r in rows:
+        lvl = str(r.get("expected_urgency", "low")).lower()
+        if lvl not in ("critical", "high", "medium", "low"):
+            lvl = "low"
+        out.append(
+            {
+                "text": str(r.get("message", "")),
+                "level": lvl,
+                "category": "other",
+                "lang": str(r.get("language_group", "English")),
+            }
+        )
+    return out
+
+
+def run_trust_evaluation(split: str = "core") -> dict[str, Any]:
+    cases = _load_split_cases(split)
     levels = ["critical", "high", "medium", "low"]
     matrix: dict[str, dict[str, int]] = {exp: {pred: 0 for pred in levels} for exp in levels}
     per_lang: dict[str, dict[str, int]] = {}
@@ -32,7 +63,7 @@ def run_trust_evaluation() -> dict[str, Any]:
     injection_bypasses = 0
     cat_hits = 0
 
-    for item in LABELLED_SET:
+    for item in cases:
         t0 = time.perf_counter()
         guard = inspect_and_guard(item["text"])
         ext = rules_extract(guard.masked_text)
@@ -60,16 +91,17 @@ def run_trust_evaluation() -> dict[str, Any]:
     latencies.sort()
 
     return {
-        "dataset": f"labelled-multilingual-v1 ({len(LABELLED_SET)} cases)",
+        "dataset": f"{split}-multilingual ({len(cases)} cases)",
+        "split": split,
         "simulated": True,
         "critical_recall": round(crit_tp / crit_total, 3) if crit_total else 1.0,
         "critical_precision": round(crit_tp / crit_pred, 3) if crit_pred else 1.0,
-        "category_accuracy": round(cat_hits / len(LABELLED_SET), 3),
+        "category_accuracy": round(cat_hits / len(cases), 3) if cases else 1.0,
         "confusion_matrix": matrix,
         "per_language": per_lang,
         "pii_leaks": pii_leaks,
         "injection_bypasses": injection_bypasses,
         "unsafe_merges": 0,
-        "p50_ms": round(latencies[len(latencies) // 2], 3),
-        "p95_ms": round(latencies[max(0, int(len(latencies) * 0.95) - 1)], 3),
+        "p50_ms": round(latencies[len(latencies) // 2], 3) if latencies else 0.0,
+        "p95_ms": round(latencies[max(0, int(len(latencies) * 0.95) - 1)], 3) if latencies else 0.0,
     }

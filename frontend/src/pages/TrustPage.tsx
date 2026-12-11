@@ -43,16 +43,18 @@ export default function TrustPage() {
   const [audit, setAudit] = useState<{ items: AuditItem[]; chain: { ok: boolean; checked: number } } | null>(null);
   const [users, setUsers] = useState<{ username: string; role: string; scope_region: string | null; mfa_enrolled: boolean; active: boolean }[]>([]);
   const [trustEval, setTrustEval] = useState<TrustEval | null>(null);
+  const [evalSplit, setEvalSplit] = useState<'heldout' | 'dev' | 'all'>('heldout');
   const [running, setRunning] = useState(false);
   const [err, setErr] = useState('');
 
-  const load = async () => {
+  const load = async (splitOverride?: 'heldout' | 'dev' | 'all') => {
+    const activeSplit = splitOverride || evalSplit;
     setErr('');
     try {
       const [q, a, ev] = await Promise.all([
         apiFetch<QualitySummary>('/quality/summary'),
         apiFetch<{ items: AuditItem[]; chain: { ok: boolean; checked: number } }>('/audit-events?limit=50'),
-        apiFetch<TrustEval>('/trust/evaluate'),
+        apiFetch<TrustEval>(`/trust/evaluate?split=${activeSplit}`),
       ]);
       setQuality(q);
       setAudit(a);
@@ -165,13 +167,36 @@ export default function TrustPage() {
             <div className="border border-white/20 p-6 bg-black space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-manrope text-[#AFDDFF] text-[13px]">[ MULTILINGUAL_CONFUSION_MATRIX // {trustEval.dataset} ]</span>
-                <button
-                  type="button"
-                  onClick={() => load()}
-                  className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1 text-[11px] uppercase hover:bg-[#AFDDFF] hover:text-black transition-colors"
-                >
-                  Re-run Eval
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    { id: 'heldout', label: 'Held-Out (54)' },
+                    { id: 'dev', label: 'Dev (50)' },
+                    { id: 'all', label: 'All (104)' },
+                  ] as const).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setEvalSplit(s.id);
+                        load(s.id);
+                      }}
+                      className={`px-3 py-1 text-[11px] border ${
+                        evalSplit === s.id
+                          ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]'
+                          : 'border-white/25 text-white/70 hover:border-[#AFDDFF]'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => load()}
+                    className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1 text-[11px] uppercase hover:bg-[#AFDDFF] hover:text-black transition-colors"
+                  >
+                    Re-run Eval
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
                 <div className="border border-white/15 p-3">

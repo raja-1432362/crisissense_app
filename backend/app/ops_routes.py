@@ -767,8 +767,8 @@ def post_night_simulation(
 
 
 @ops_router.get("/trust/evaluate")
-def trust_evaluate(user: User = Depends(require("admin", "auditor", "supervisor", "operator"))) -> dict[str, Any]:
-    return run_trust_evaluation()
+def trust_evaluate(split: str = "core", user: User = Depends(require("admin", "auditor", "supervisor", "operator"))) -> dict[str, Any]:
+    return run_trust_evaluation(split if split in ("core", "heldout", "dev", "all") else "core")
 
 
 _TTS_CACHE: dict[tuple[str, str], bytes] = {}

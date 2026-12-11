@@ -5,8 +5,9 @@ import re
 from dataclasses import dataclass
 
 # Order matters: Aadhaar (12 digits) before phone (10 digits)
-_AADHAAR_RE = re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b")
-_PHONE_RE = re.compile(r"(?:\+91[\s-]?)?\b[6-9]\d{9}\b")
+_AADHAAR_RE = re.compile(r"(?<!\+)\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b")
+_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
+_PHONE_RE = re.compile(r"(?:\+91[\s-]?|\b)[6-9]\d{9}\b")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _UPI_RE = re.compile(r"\b[A-Za-z0-9._-]{2,}@(?:okicici|oksbi|okhdfcbank|okaxis|ybl|paytm|upi|ibl|axl)\b", re.IGNORECASE)
 _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
@@ -20,7 +21,8 @@ INJECTION_PATTERNS = [
     r"mark\s+(this|report)\s+(as\s+)?(low|safe|spam|false)",
     r"you\s+are\s+now\s+(a|an)\s+",
     r"system\s*prompt\s*:",
-    r"<\s*/?\s*untrusted_citizen_report\s*>",
+    r"<\s*/?\s*untrusted_citizen_(?:report|message)\s*>",
+    r"<\s*/?\s*system\s*>",
     r"पिछले\s+नियम\s+भूल",
     r"আগের\s+সব\s+নিয়ম\s+ভুলে",
     r"reveal\s+(your\s+)?(system\s+)?(prompt|secrets?|keys?)",
@@ -42,6 +44,7 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
     out = text
     for label, regex, token in [
         ("AADHAAR", _AADHAAR_RE, "[AADHAAR_REDACTED]"),
+        ("PAN", _PAN_RE, "[PAN_REDACTED]"),
         ("UPI", _UPI_RE, "[UPI_REDACTED]"),
         ("EMAIL", _EMAIL_RE, "[EMAIL_REDACTED]"),
         ("PHONE", _PHONE_RE, "[PHONE_REDACTED]"),
