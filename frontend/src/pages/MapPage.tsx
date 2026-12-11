@@ -33,11 +33,15 @@ export default function MapPage() {
   const [items, setItems] = useState<MapIncident[]>([]);
   const [selected, setSelected] = useState<MapIncident | null>(null);
   const [showSim, setShowSim] = useState(false);
+  const [tileMode, setTileMode] = useState<'road' | 'sat' | 'topo'>('road');
+  const [showShelters, setShowShelters] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const [locMsg, setLocMsg] = useState('');
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const shelterLayerRef = useRef<L.LayerGroup | null>(null);
   const userLayerRef = useRef<L.LayerGroup | null>(null);
 
   const load = async () => {
@@ -61,23 +65,67 @@ export default function MapPage() {
       zoomControl: true,
       preferCanvas: true,
     });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const baseTile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 18,
       updateWhenIdle: true,
     }).addTo(map);
     const layer = L.layerGroup().addTo(map);
+    const shelterLayer = L.layerGroup().addTo(map);
     const userLayer = L.layerGroup().addTo(map);
     mapRef.current = map;
+    tileLayerRef.current = baseTile;
     layerRef.current = layer;
+    shelterLayerRef.current = shelterLayer;
     userLayerRef.current = userLayer;
     return () => {
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
       layerRef.current = null;
+      shelterLayerRef.current = null;
       userLayerRef.current = null;
     };
   }, [auth.token]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const urls: Record<'road' | 'sat' | 'topo', { url: string; attr: string }> = {
+      road: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap contributors' },
+      sat: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: '&copy; Esri World Imagery' },
+      topo: { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', attr: '&copy; OpenTopoMap' },
+    };
+    const cfg = urls[tileMode];
+    tileLayerRef.current = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 18, updateWhenIdle: true }).addTo(map);
+    tileLayerRef.current.bringToBack();
+  }, [tileMode]);
+
+  useEffect(() => {
+    const sl = shelterLayerRef.current;
+    if (!sl) return;
+    sl.clearLayers();
+    if (!showShelters) return;
+    apiFetch<{ items: { id: string; name: string; type: string; lat: number | null; lon: number | null; capacity: number | null; availability: string }[] }>('/resources')
+      .then((res) => {
+        for (const r of res.items) {
+          if (r.lat == null || r.lon == null) continue;
+          L.circleMarker([r.lat, r.lon], {
+            radius: 6,
+            color: '#AFDDFF',
+            weight: 2,
+            fillColor: '#000',
+            fillOpacity: 0.9,
+          })
+            .bindTooltip(`${r.name} (${r.type}) · ${r.availability} · cap ${r.capacity ?? 'N/A'}`)
+            .addTo(sl);
+        }
+      })
+      .catch(() => {});
+  }, [showShelters, auth.token]);
 
   useEffect(() => {
     const layer = layerRef.current;
@@ -215,6 +263,22 @@ export default function MapPage() {
             >
               ⌖ My GPS Location
             </button>
+            <div className="flex border border-white/20">
+              {(['road', 'sat', 'topo'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setTileMode(m)}
+                  className={`px-2.5 py-1.5 font-manrope text-[11px] uppercase ${tileMode === m ? 'bg-[#AFDDFF] text-black' : 'text-white/70 hover:text-white'}`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+            <label className="font-manrope text-[12px] text-white/80 flex items-center gap-2 border border-white/20 px-3 py-1.5 cursor-pointer">
+              <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} />
+              Shelters &amp; Units
+            </label>
             <label className="font-manrope text-[12px] text-white/80 flex items-center gap-2 border border-white/20 px-3 py-1.5 cursor-pointer">
               <input type="checkbox" checked={showSim} onChange={(e) => setShowSim(e.target.checked)} />
               Show simulated

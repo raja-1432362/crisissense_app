@@ -406,3 +406,17 @@ class QualityRun(Base):
     commit: Mapped[str] = mapped_column(String(40), default="local")
     label: Mapped[str] = mapped_column(String(16), default="synthetic")  # synthetic|measured
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Advisory(Base):
+    __tablename__ = "advisories"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    zone: Mapped[str] = mapped_column(String(120))
+    severity: Mapped[str] = mapped_column(String(32), default="orange")  # red|orange|yellow
+    headline_en: Mapped[str] = mapped_column(String(240))
+    instructions_en: Mapped[str] = mapped_column(Text)
+    headline_hi: Mapped[str] = mapped_column(String(240), default="")
+    headline_bn: Mapped[str] = mapped_column(String(240), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    published_by: Mapped[str] = mapped_column(String(80), default="Control Room")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

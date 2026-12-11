@@ -165,12 +165,39 @@ export default function TrustPage() {
             <div className="border border-white/20 p-6 bg-black space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-manrope text-[#AFDDFF] text-[13px]">[ MULTILINGUAL_CONFUSION_MATRIX // {trustEval.dataset} ]</span>
-                <span className="font-manrope text-[12px] text-white/70">
-                  Critical Recall: <strong className="text-[#AFDDFF]">{(trustEval.critical_recall * 100).toFixed(0)}%</strong> ·
-                  PII Leaks: <strong className="text-[#AFDDFF]">{trustEval.pii_leaks}</strong> ·
-                  Injection Bypasses: <strong className="text-[#AFDDFF]">{trustEval.injection_bypasses}</strong> ·
-                  p95: {trustEval.p95_ms} ms
-                </span>
+                <button
+                  type="button"
+                  onClick={() => load()}
+                  className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1 text-[11px] uppercase hover:bg-[#AFDDFF] hover:text-black transition-colors"
+                >
+                  Re-run Eval
+                </button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                <div className="border border-white/15 p-3">
+                  <span className="text-[11px] text-white/50 block">Critical Recall</span>
+                  <strong className="text-[20px] text-[#AFDDFF]">{(trustEval.critical_recall * 100).toFixed(1)}%</strong>
+                </div>
+                <div className="border border-white/15 p-3">
+                  <span className="text-[11px] text-white/50 block">Critical Precision</span>
+                  <strong className="text-[20px] text-[#AFDDFF]">{(trustEval.critical_precision * 100).toFixed(1)}%</strong>
+                </div>
+                <div className="border border-white/15 p-3">
+                  <span className="text-[11px] text-white/50 block">Category Acc</span>
+                  <strong className="text-[20px] text-white">{(trustEval.category_accuracy * 100).toFixed(1)}%</strong>
+                </div>
+                <div className="border border-white/15 p-3">
+                  <span className="text-[11px] text-white/50 block">PII Leaks</span>
+                  <strong className="text-[20px] text-[#AFDDFF]">{trustEval.pii_leaks}</strong>
+                </div>
+                <div className="border border-white/15 p-3">
+                  <span className="text-[11px] text-white/50 block">Injection Guard</span>
+                  <strong className="text-[20px] text-[#AFDDFF]">{trustEval.injection_bypasses === 0 ? '100%' : 'FAIL'}</strong>
+                </div>
+                <div className="border border-white/15 p-3">
+                  <span className="text-[11px] text-white/50 block">p95 Latency</span>
+                  <strong className="text-[20px] text-white">{trustEval.p95_ms} ms</strong>
+                </div>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="overflow-x-auto">

@@ -31,3 +31,33 @@ def test_cors_allows_trusted_origin_and_blocks_wildcard(client):
         },
     )
     assert untrusted.headers.get("access-control-allow-origin") is None
+
+
+def test_advisories_and_analytics_endpoints(client, admin):
+    pub = client.post(
+        "/api/v1/advisories",
+        headers=admin,
+        json={
+            "zone": "All-India Coastal Zone",
+            "severity": "orange",
+            "headline_en": "Urban Waterlogging Advisory",
+            "instructions_en": "Keep drinking water stored and avoid submerged feeders.",
+            "headline_hi": "शहरी जलभराव चेतावनी",
+            "headline_bn": "শহরাঞ্চলে জলজমা সতর্কতা",
+        },
+    )
+    assert pub.status_code == 201
+    adv_id = pub.json()["id"]
+
+    listed = client.get("/api/v1/advisories")
+    assert listed.status_code == 200
+    assert any(a["id"] == adv_id and a["active"] is True for a in listed.json()["items"])
+
+    toggled = client.patch(f"/api/v1/advisories/{adv_id}/toggle", headers=admin)
+    assert toggled.status_code == 200
+    assert toggled.json()["active"] is False
+
+    analytics = client.get("/api/v1/analytics/overview", headers=admin)
+    assert analytics.status_code == 200
+    assert len(analytics.json()["hourly"]) == 24
+    assert set(analytics.json()["by_priority"].keys()) == {"critical", "high", "medium", "low"}

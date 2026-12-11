@@ -454,6 +454,27 @@ def upsert_resource(body: ResourceIn, user: User = Depends(require("coordinator"
     return {"id": r.id}
 
 
+@router.patch("/resources/{resource_id}/adjust")
+def adjust_resource(
+    resource_id: str,
+    body: dict[str, Any],
+    user: User = Depends(require("operator", "coordinator", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    r = db.get(Resource, resource_id)
+    if not r:
+        raise HTTPException(404, "Resource not found")
+    if "delta" in body and body["delta"] is not None:
+        base_cap = r.capacity if r.capacity is not None else 100
+        r.capacity = max(0, base_cap + int(body["delta"]))
+    if "availability" in body and body["availability"] in ("available", "near_capacity", "limited", "full", "offline"):
+        r.availability = str(body["availability"])
+    r.last_verified_at = datetime.now(UTC)
+    add_audit(db, user.username, "resource.adjusted", "resource", r.id, detail={"capacity": r.capacity, "availability": r.availability})
+    db.commit()
+    return {"id": r.id, "capacity": r.capacity, "availability": r.availability}
+
+
 # ---- audit, simulation, quality ---------------------------------------------------------------
 @router.get("/audit-events")
 def audit_events(limit: int = 100, user: User = Depends(require("auditor", "admin")), db: Session = Depends(get_db)) -> dict[str, Any]:

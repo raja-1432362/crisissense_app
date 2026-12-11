@@ -59,10 +59,13 @@ interface HandoverItem {
 
 export default function ControlPage() {
   const [auth, setAuthState] = useState(getAuth());
-  const [tab, setTab] = useState<'queue' | 'copilot' | 'sms' | 'approvals' | 'handovers' | 'resources'>('queue');
+  const [tab, setTab] = useState<'queue' | 'analytics' | 'advisories' | 'copilot' | 'sms' | 'approvals' | 'handovers' | 'resources'>('queue');
   const [sim, setSim] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [needsVerifyOnly, setNeedsVerifyOnly] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState<1 | 2>(1);
   const [items, setItems] = useState<IncidentItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
@@ -75,8 +78,18 @@ export default function ControlPage() {
   const [hoShift, setHoShift] = useState('Day-to-Night');
   const [hoSummary, setHoSummary] = useState('');
   const [resources, setResources] = useState<{ id: string; name: string; type: string; availability: string; capacity: number | null; source: string; stale: boolean }[]>([]);
+  const [resFilter, setResFilter] = useState<'all' | 'hospital' | 'shelter' | 'supply'>('all');
   const [nightSim, setNightSim] = useState<{ cursor: number; total: number; currentClockIst: string; phase: string; speed: number; playing: boolean; completed: boolean } | null>(null);
-  const [weather, setWeather] = useState<{ label: string; temperature_c: number | null; wind_kmh: number | null; precipitation_mm: number | null; source: string } | null>(null);
+  const [weather, setWeather] = useState<{ label: string; temperature_c: number | null; wind_kmh: number | null; precipitation_mm: number | null; pressure_hpa?: number | null; flood_risk?: string; source: string } | null>(null);
+  const [analytics, setAnalytics] = useState<{ total_live: number; by_priority: Record<string, number>; hourly: { hour: string; critical: number; high: number; medium: number; low: number; total: number }[] } | null>(null);
+  const [chartMode, setChartMode] = useState<'line' | 'bars'>('line');
+  const [advisories, setAdvisories] = useState<{ id: string; zone: string; severity: string; headline_en: string; instructions_en: string; headline_hi: string; headline_bn: string; active: boolean; published_by: string; created_at: string }[]>([]);
+  const [advZone, setAdvZone] = useState('All-India Coastal & Riverine Zones');
+  const [advSeverity, setAdvSeverity] = useState('orange');
+  const [advHeadEn, setAdvHeadEn] = useState('');
+  const [advInstEn, setAdvInstEn] = useState('');
+  const [advHeadHi, setAdvHeadHi] = useState('');
+  const [advHeadBn, setAdvHeadBn] = useState('');
   const [sitrep, setSitrep] = useState<string | null>(null);
   const [chatQ, setChatQ] = useState('');
   const [chatHistory, setChatHistory] = useState<{ q: string; a: string; provider: string }[]>([]);
@@ -121,6 +134,8 @@ export default function ControlPage() {
       const id = setInterval(loadQueue, 6000);
       return () => clearInterval(id);
     }
+    if (tab === 'analytics') apiFetch<typeof analytics>('/analytics/overview').then(setAnalytics).catch(() => {});
+    if (tab === 'advisories') apiFetch<{ items: typeof advisories }>('/advisories').then((r) => setAdvisories(r.items)).catch(() => {});
     if (tab === 'approvals') apiFetch<{ items: ApprovalItem[] }>('/approvals?status=pending').then((r) => setApprovals(r.items)).catch(() => {});
     if (tab === 'handovers') apiFetch<{ items: HandoverItem[] }>('/handovers').then((r) => setHandovers(r.items)).catch(() => {});
     if (tab === 'resources') apiFetch<{ items: typeof resources }>('/resources').then((r) => setResources(r.items)).catch(() => {});
@@ -214,9 +229,14 @@ export default function ControlPage() {
               </span>
               <strong className="font-manrope text-[14px] text-white mt-1 block">
                 {weather?.temperature_c != null
-                  ? `${weather.temperature_c}°C · ${weather.wind_kmh} km/h`
+                  ? `${weather.temperature_c}°C · ${weather.wind_kmh} km/h · ${weather.flood_risk || 'Low Risk'}`
                   : weather?.source || 'loading...'}
               </strong>
+              {weather?.pressure_hpa != null && (
+                <span className="font-manrope text-[11px] text-white/50">
+                  Rain: {weather.precipitation_mm ?? 0} mm · {weather.pressure_hpa} hPa
+                </span>
+              )}
             </div>
             <div className="border border-[#AFDDFF]/40 p-4 bg-black flex items-center justify-center">
               <button
@@ -255,7 +275,7 @@ export default function ControlPage() {
 
           {/* Tabs */}
           <div className="flex flex-wrap gap-2 mb-6 border-b border-white/15 pb-4">
-            {(['queue', 'copilot', 'sms', 'approvals', 'handovers', 'resources'] as const).map((t) => (
+            {(['queue', 'analytics', 'advisories', 'copilot', 'sms', 'approvals', 'handovers', 'resources'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -307,8 +327,15 @@ export default function ControlPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={nightSim.completed} onClick={() => controlNight('step', 1)} className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1.5 text-[12px] disabled:opacity-40">
-                      Step +1
+                    <button type="button" disabled={nightSim.completed} onClick={() => controlNight('step', replaySpeed)} className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1.5 text-[12px] disabled:opacity-40">
+                      Step +{replaySpeed}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReplaySpeed((s) => (s === 1 ? 2 : 1))}
+                      className="border border-white/25 px-3 py-1.5 text-[12px]"
+                    >
+                      {replaySpeed}x
                     </button>
                     <button type="button" disabled={nightSim.completed} onClick={() => controlNight('run-all')} className="bg-[#AFDDFF] text-black px-3 py-1.5 text-[12px] disabled:opacity-40">
                       Run Night (11 Events)
@@ -324,6 +351,42 @@ export default function ControlPage() {
               {/* Queue List */}
               <div className="lg:col-span-5 space-y-4">
                 <div className="border border-white/20 p-4 space-y-3 bg-black">
+                  <input
+                    type="search"
+                    placeholder="Search incidents by location, category, or text..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-black border border-white/25 px-3 py-2 text-[12px] font-manrope"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPriorityFilter('');
+                        setNeedsVerifyOnly(false);
+                      }}
+                      className={`px-2.5 py-1 text-[11px] border ${!priorityFilter && !needsVerifyOnly ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]' : 'border-white/20 text-white/70'}`}
+                    >
+                      All ({items.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNeedsVerifyOnly((v) => !v)}
+                      className={`px-2.5 py-1 text-[11px] border ${needsVerifyOnly ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]' : 'border-white/20 text-white/70'}`}
+                    >
+                      Needs Verify ({items.filter((x) => x.needs_human_verification).length})
+                    </button>
+                    {(['critical', 'high', 'medium', 'low'] as const).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPriorityFilter((cur) => (cur === p ? '' : p))}
+                        className={`px-2.5 py-1 text-[11px] uppercase border ${priorityFilter === p ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]' : 'border-white/20 text-white/70'}`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
                   <label className="flex items-center gap-2 font-manrope text-[13px] cursor-pointer">
                     <input type="checkbox" checked={sim} onChange={(e) => setSim(e.target.checked)} />
                     Show simulated / training incidents
@@ -358,7 +421,19 @@ export default function ControlPage() {
                 </div>
 
                 <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
-                  {items.map((i) => (
+                  {items
+                    .filter((i) => (!needsVerifyOnly || i.needs_human_verification))
+                    .filter((i) => {
+                      if (!searchQuery.trim()) return true;
+                      const q = searchQuery.toLowerCase();
+                      return (
+                        i.snippet.toLowerCase().includes(q) ||
+                        i.category.toLowerCase().includes(q) ||
+                        (i.location?.label || '').toLowerCase().includes(q) ||
+                        (i.region || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((i) => (
                     <button
                       key={i.id}
                       type="button"
@@ -772,9 +847,249 @@ export default function ControlPage() {
             </div>
           )}
 
+          {tab === 'analytics' && analytics && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {(['critical', 'high', 'medium', 'low'] as const).map((lvl, idx) => (
+                  <div key={lvl} className="border border-white/20 p-5 bg-black">
+                    <span className="font-manrope text-[11px] uppercase text-white/50 block">
+                      P{idx} · {lvl}
+                    </span>
+                    <strong className={`font-graphik text-[32px] ${lvl === 'critical' ? 'text-red-400' : 'text-[#AFDDFF]'}`}>
+                      {analytics.by_priority[lvl] ?? 0}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border border-white/20 p-6 bg-black space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ 24H_DISTRESS_INTAKE_RATE ]</span>
+                    <span className="font-manrope text-[12px] text-white/50">
+                      Total Live Incidents: {analytics.total_live}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setChartMode('line')}
+                      className={`px-3 py-1 text-[12px] border ${chartMode === 'line' ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]' : 'border-white/20 text-white/70'}`}
+                    >
+                      Trend Line
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChartMode('bars')}
+                      className={`px-3 py-1 text-[12px] border ${chartMode === 'bars' ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]' : 'border-white/20 text-white/70'}`}
+                    >
+                      Hourly Bars
+                    </button>
+                  </div>
+                </div>
+
+                {chartMode === 'line' ? (
+                  <svg viewBox="0 0 720 180" className="w-full h-48 border border-white/10 bg-black">
+                    {(() => {
+                      const maxVal = Math.max(1, ...analytics.hourly.map((h) => h.total));
+                      const pts = analytics.hourly
+                        .map((h, i) => `${20 + (i * 680) / Math.max(1, analytics.hourly.length - 1)},${155 - (h.total / maxVal) * 125}`)
+                        .join(' ');
+                      const critPts = analytics.hourly
+                        .map((h, i) => `${20 + (i * 680) / Math.max(1, analytics.hourly.length - 1)},${155 - ((h.critical + h.high) / maxVal) * 125}`)
+                        .join(' ');
+                      return (
+                        <>
+                          <polyline fill="none" stroke="#AFDDFF" strokeWidth="2" points={pts} />
+                          <polyline fill="none" stroke="#f87171" strokeWidth="1.5" strokeDasharray="4 4" points={critPts} />
+                        </>
+                      );
+                    })()}
+                  </svg>
+                ) : (
+                  <div className="grid grid-cols-12 gap-1 items-end h-44 border border-white/10 p-3">
+                    {analytics.hourly.slice(-12).map((h) => {
+                      const maxVal = Math.max(1, ...analytics.hourly.map((x) => x.total));
+                      const pct = Math.max(6, Math.round((h.total / maxVal) * 100));
+                      return (
+                        <div key={h.hour} className="flex flex-col items-center justify-end h-full gap-1">
+                          <div className="w-full bg-[#AFDDFF]" style={{ height: `${pct}%` }} title={`${h.hour}: ${h.total}`} />
+                          <span className="font-mono text-[9px] text-white/50">{h.hour.slice(0, 2)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'advisories' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await apiFetch('/advisories', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      zone: advZone,
+                      severity: advSeverity,
+                      headline_en: advHeadEn,
+                      instructions_en: advInstEn,
+                      headline_hi: advHeadHi,
+                      headline_bn: advHeadBn,
+                    }),
+                  });
+                  setAdvHeadEn('');
+                  setAdvInstEn('');
+                  setAdvHeadHi('');
+                  setAdvHeadBn('');
+                  const res = await apiFetch<{ items: typeof advisories }>('/advisories');
+                  setAdvisories(res.items);
+                  setMsg('Multilingual advisory broadcast published.');
+                }}
+                className="lg:col-span-5 border border-white/20 p-6 space-y-4 bg-black"
+              >
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ DRAFT_MULTILINGUAL_ADVISORY ]</span>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdvSeverity('red');
+                      setAdvHeadEn('Coastal Surge Evacuation — Low-Lying Embankment Zones');
+                      setAdvInstEn('Move to elevated RCC Cyclone Shelters immediately. Avoid downed power poles.');
+                      setAdvHeadHi('तटीय तूफान निकासी चेतावनी — निचले तटबंध क्षेत्र');
+                      setAdvHeadBn('উপকূলীয় জলোচ্ছ্বাস সতর্কতা — নিচু বাঁধ এলাকা খালি করুন');
+                    }}
+                    className="border border-white/20 px-2.5 py-1 text-[11px] hover:border-[#AFDDFF]"
+                  >
+                    + Coastal Surge
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdvSeverity('orange');
+                      setAdvHeadEn('Urban Waterlogging & Feeder Isolation Alert');
+                      setAdvInstEn('Store drinking water, stay clear of submerged transformers, and report emergencies via Citizen SOS.');
+                      setAdvHeadHi('शहरी जलभराव और बिजली फीडर कटौती अलर्ट');
+                      setAdvHeadBn('শহরাঞ্চলে জলজমা ও বিদ্যুৎ সংযোগ বিচ্ছিন্ন সতর্কতা');
+                    }}
+                    className="border border-white/20 px-2.5 py-1 text-[11px] hover:border-[#AFDDFF]"
+                  >
+                    + Urban Flood Warning
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={advZone}
+                    onChange={(e) => setAdvZone(e.target.value)}
+                    placeholder="Target Zone / District"
+                    className="bg-black border border-white/25 px-3 py-2 text-[12px]"
+                  />
+                  <select
+                    value={advSeverity}
+                    onChange={(e) => setAdvSeverity(e.target.value)}
+                    className="bg-black border border-white/25 px-3 py-2 text-[12px]"
+                  >
+                    <option value="orange">Orange Warning</option>
+                    <option value="red">Red Evacuation</option>
+                    <option value="yellow">Yellow Watch</option>
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={advHeadEn}
+                  onChange={(e) => setAdvHeadEn(e.target.value)}
+                  placeholder="Headline (English) *"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <textarea
+                  rows={3}
+                  required
+                  value={advInstEn}
+                  onChange={(e) => setAdvInstEn(e.target.value)}
+                  placeholder="Actionable instructions (English) *"
+                  className="w-full bg-black border border-white/25 p-3 text-[12px]"
+                />
+                <input
+                  type="text"
+                  value={advHeadHi}
+                  onChange={(e) => setAdvHeadHi(e.target.value)}
+                  placeholder="हिन्दी शीर्षक (Optional)"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <input
+                  type="text"
+                  value={advHeadBn}
+                  onChange={(e) => setAdvHeadBn(e.target.value)}
+                  placeholder="বাংলা শিরোনাম (Optional)"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <button type="submit" className="bg-[#AFDDFF] text-black px-4 py-2 text-[12px] uppercase">
+                  Publish Advisory
+                </button>
+              </form>
+
+              <div className="lg:col-span-7 border border-white/20 p-6 space-y-3 bg-black">
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">
+                  [ BROADCASTS // {advisories.filter((a) => a.active).length} ACTIVE ]
+                </span>
+                {advisories.length === 0 ? (
+                  <p className="font-manrope text-[13px] text-white/50">No advisories published yet.</p>
+                ) : (
+                  advisories.map((a) => (
+                    <div key={a.id} className="border border-white/15 p-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-manrope text-[11px] uppercase text-[#AFDDFF]">
+                          {a.severity} · {a.zone}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/advisories/${a.id}/toggle`, { method: 'PATCH' });
+                            const res = await apiFetch<{ items: typeof advisories }>('/advisories');
+                            setAdvisories(res.items);
+                          }}
+                          className={`px-2.5 py-1 text-[11px] border ${a.active ? 'border-[#AFDDFF] text-[#AFDDFF]' : 'border-white/25 text-white/50'}`}
+                        >
+                          {a.active ? 'Live · Mark Cleared' : 'Cleared · Re-Activate'}
+                        </button>
+                      </div>
+                      <p className="font-manrope text-[14px] text-white">{a.headline_en}</p>
+                      <p className="font-manrope text-[12px] text-white/70">{a.instructions_en}</p>
+                      {(a.headline_hi || a.headline_bn) && (
+                        <div className="font-manrope text-[11px] text-white/60 space-y-0.5 pt-1 border-t border-white/10">
+                          {a.headline_hi && <div>हिन्दी: {a.headline_hi}</div>}
+                          {a.headline_bn && <div>বাংলা: {a.headline_bn}</div>}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
           {tab === 'resources' && (
-            <div className="border border-white/20 p-6">
-              <span className="font-manrope text-[#AFDDFF] text-[13px] block mb-4">[ SHELTERS_&_RELIEF_RESOURCES ]</span>
+            <div className="border border-white/20 p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="font-manrope text-[#AFDDFF] text-[13px]">[ SHELTERS_&_RELIEF_RESOURCES ]</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['all', 'hospital', 'shelter', 'supply'] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setResFilter(f)}
+                      className={`px-3 py-1 text-[11px] uppercase border ${resFilter === f ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]' : 'border-white/20 text-white/70'}`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left font-manrope text-[13px] border border-white/15">
                   <thead className="bg-white/[0.04] text-white/70">
@@ -783,18 +1098,71 @@ export default function ControlPage() {
                       <th className="p-3">Type</th>
                       <th className="p-3">Availability</th>
                       <th className="p-3">Capacity</th>
-                      <th className="p-3">Source</th>
+                      <th className="p-3">Adjust</th>
                       <th className="p-3">Freshness</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {resources.map((r) => (
+                    {resources
+                      .filter((r) => resFilter === 'all' || r.type.toLowerCase().includes(resFilter))
+                      .map((r) => (
                       <tr key={r.id} className="border-t border-white/10">
                         <td className="p-3">{r.name}</td>
                         <td className="p-3">{r.type}</td>
-                        <td className="p-3">{r.availability}</td>
-                        <td className="p-3">{r.capacity ?? 'unknown'}</td>
-                        <td className="p-3">{r.source}</td>
+                        <td className="p-3">
+                          <select
+                            aria-label={`Availability for ${r.name}`}
+                            value={r.availability}
+                            onChange={async (e) => {
+                              await apiFetch(`/resources/${r.id}/adjust`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ availability: e.target.value }),
+                              });
+                              const res = await apiFetch<{ items: typeof resources }>('/resources');
+                              setResources(res.items);
+                            }}
+                            className="bg-black border border-white/25 px-2 py-1 text-[12px]"
+                          >
+                            <option value="available">available</option>
+                            <option value="near_capacity">near_capacity</option>
+                            <option value="limited">limited</option>
+                            <option value="full">full</option>
+                            <option value="offline">offline</option>
+                          </select>
+                        </td>
+                        <td className="p-3">{r.capacity ?? 100}</td>
+                        <td className="p-3">
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await apiFetch(`/resources/${r.id}/adjust`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ delta: -10 }),
+                                });
+                                const res = await apiFetch<{ items: typeof resources }>('/resources');
+                                setResources(res.items);
+                              }}
+                              className="border border-white/25 px-2 py-0.5 text-[11px] hover:border-[#AFDDFF]"
+                            >
+                              -10
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await apiFetch(`/resources/${r.id}/adjust`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ delta: 10 }),
+                                });
+                                const res = await apiFetch<{ items: typeof resources }>('/resources');
+                                setResources(res.items);
+                              }}
+                              className="border border-white/25 px-2 py-0.5 text-[11px] hover:border-[#AFDDFF]"
+                            >
+                              +10
+                            </button>
+                          </div>
+                        </td>
                         <td className="p-3">
                           {r.stale ? (
                             <span className="text-red-400 flex items-center gap-1">

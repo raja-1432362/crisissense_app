@@ -5,10 +5,10 @@ import asyncio
 import json
 import logging
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import SessionLocal, get_db
 from .deps import require
-from .models import ApprovalRequest, Incident, Report, Resource, User
+from .models import Advisory, ApprovalRequest, Incident, Report, Resource, User
+from .mongo_store import mirror_document
 from .schemas import ReportIn
 from .services.audit import add_audit
 from .services.ingest import ingest, run_pipeline
@@ -156,25 +157,151 @@ def generate_sitrep(
 
 
 @command_router.get("/weather")
-def india_weather(lat: float = 22.07, lon: float = 88.07, label: str = "Haldia / Coastal IN") -> dict[str, Any]:
+def india_weather(lat: float = 22.07, lon: float = 88.07, label: str = "Coastal & Inland IN") -> dict[str, Any]:
     """Fetch live Open-Meteo weather for an Indian coordinate (no API key required)."""
     url = (
         f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-        "&current=temperature_2m,wind_speed_10m,precipitation,weather_code"
+        "&current=temperature_2m,wind_speed_10m,precipitation,surface_pressure,weather_code"
     )
     try:
         with urllib.request.urlopen(url, timeout=4) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         cur = data.get("current", {})
+        rain = float(cur.get("precipitation") or 0.0)
+        wind = float(cur.get("wind_speed_10m") or 0.0)
+        risk = "High Risk" if rain >= 15 or wind >= 45 else ("Moderate Risk" if rain >= 4 or wind >= 25 else "Low Risk")
         return {
             "label": label,
             "temperature_c": cur.get("temperature_2m"),
             "wind_kmh": cur.get("wind_speed_10m"),
             "precipitation_mm": cur.get("precipitation"),
+            "pressure_hpa": cur.get("surface_pressure"),
+            "flood_risk": risk,
             "source": "Open-Meteo live",
         }
     except Exception:
-        return {"label": label, "temperature_c": None, "wind_kmh": None, "precipitation_mm": None, "source": "unavailable (offline)"}
+        return {
+            "label": label,
+            "temperature_c": None,
+            "wind_kmh": None,
+            "precipitation_mm": None,
+            "pressure_hpa": None,
+            "flood_risk": "Unknown",
+            "source": "unavailable (offline)",
+        }
+
+
+class AdvisoryIn(BaseModel):
+    zone: str = Field(min_length=2, max_length=120)
+    severity: str = Field(default="orange")
+    headline_en: str = Field(min_length=4, max_length=240)
+    instructions_en: str = Field(min_length=4, max_length=2000)
+    headline_hi: str = Field(default="", max_length=240)
+    headline_bn: str = Field(default="", max_length=240)
+
+
+@command_router.get("/advisories")
+def list_advisories(db: Session = Depends(get_db)) -> dict[str, Any]:
+    rows = db.execute(select(Advisory).order_by(Advisory.created_at.desc()).limit(50)).scalars().all()
+    return {
+        "items": [
+            {
+                "id": a.id,
+                "zone": a.zone,
+                "severity": a.severity,
+                "headline_en": a.headline_en,
+                "instructions_en": a.instructions_en,
+                "headline_hi": a.headline_hi,
+                "headline_bn": a.headline_bn,
+                "active": a.active,
+                "published_by": a.published_by,
+                "created_at": a.created_at.isoformat(),
+            }
+            for a in rows
+        ]
+    }
+
+
+@command_router.post("/advisories", status_code=201)
+def create_advisory(
+    body: AdvisoryIn,
+    user: User = Depends(require("operator", "supervisor", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    adv = Advisory(
+        zone=body.zone.strip(),
+        severity=body.severity if body.severity in ("red", "orange", "yellow") else "orange",
+        headline_en=body.headline_en.strip(),
+        instructions_en=body.instructions_en.strip(),
+        headline_hi=body.headline_hi.strip(),
+        headline_bn=body.headline_bn.strip(),
+        active=True,
+        published_by=f"{user.username} ({user.role})",
+    )
+    db.add(adv)
+    db.flush()
+    add_audit(db, user.username, "advisory.published", "advisory", adv.id, detail={"zone": adv.zone, "severity": adv.severity})
+    db.commit()
+    mirror_document(
+        "advisories",
+        adv.id,
+        {
+            "zone": adv.zone,
+            "severity": adv.severity,
+            "headline_en": adv.headline_en,
+            "instructions_en": adv.instructions_en,
+            "headline_hi": adv.headline_hi,
+            "headline_bn": adv.headline_bn,
+            "active": adv.active,
+            "published_by": adv.published_by,
+            "created_at": adv.created_at.isoformat(),
+        },
+    )
+    return {"id": adv.id, "active": adv.active}
+
+
+@command_router.patch("/advisories/{advisory_id}/toggle")
+def toggle_advisory(
+    advisory_id: str,
+    user: User = Depends(require("operator", "supervisor", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    adv = db.get(Advisory, advisory_id)
+    if not adv:
+        raise HTTPException(404, "Advisory not found")
+    adv.active = not adv.active
+    add_audit(db, user.username, "advisory.toggled", "advisory", adv.id, detail={"active": adv.active})
+    db.commit()
+    return {"id": adv.id, "active": adv.active}
+
+
+@command_router.get("/analytics/overview")
+def analytics_overview(
+    user: User = Depends(require("operator", "supervisor", "admin", "auditor")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """24-hour urgency breakdown and hourly intake rate from live incidents."""
+    now = datetime.now(UTC)
+    since = now - timedelta(hours=23)
+    rows = db.execute(select(Incident).where(Incident.is_simulated.is_(False))).scalars().all()
+    by_priority = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    buckets: dict[str, dict[str, int]] = {}
+    for offset in range(24):
+        hr = (since + timedelta(hours=offset)).strftime("%H:00")
+        buckets[hr] = {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0}
+
+    for inc in rows:
+        p = inc.current_priority if inc.current_priority in by_priority else "low"
+        by_priority[p] += 1
+        created = inc.created_at.replace(tzinfo=UTC) if inc.created_at.tzinfo is None else inc.created_at
+        if created >= since:
+            hr = created.strftime("%H:00")
+            if hr in buckets:
+                buckets[hr][p] += 1
+                buckets[hr]["total"] += 1
+
+    series = [{"hour": k, **v} for k, v in buckets.items()]
+    return {"total_live": len(rows), "by_priority": by_priority, "hourly": series}
 
 
 @command_router.post("/sms-gateway", status_code=201)
