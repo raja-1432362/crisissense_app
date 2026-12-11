@@ -17,6 +17,21 @@
 
 ---
 
+## Chosen Vertical, Approach & Assumptions
+
+- **Chosen Vertical:** **Disaster Management & Emergency Response Triage (India)** — multilingual citizen distress intake, verified situational mapping, and human-in-the-loop control-room coordination.
+- **Approach & Logic:**
+  1. **Persist-First, Offline-Resilient Intake:** Citizen reports (`English`, `Hindi`, `Bengali`, `Banglish`, voice/dictation, photo, GPS/pin) are saved in an IndexedDB outbox (`outbox.ts`) when offline and synced idempotently (`Idempotency-Key`) with capability receipts (`X-Report-Token`).
+  2. **Security-First AI Triage:** Every incoming message is sanitized pre-LLM (`security_guard.py`: Aadhaar/PAN/UPI/phone/email/URL redaction + XSS & prompt-injection isolation) before structured extraction via `gemini-3.5-flash-lite` with a circuit breaker and deterministic multilingual rules fallback.
+  3. **Human-in-the-Loop & Four-Eyes Safety:** AI never auto-dispatches or fabricates coordinates (`null` for unknown). Operators verify/override with mandatory reasons recorded in a SHA-256 hash-chained audit log, while sensitive team/resource actions require four-eyes supervisor approval and DB-level double-booking locks.
+- **How the Solution Works:** Citizens submit reports at `/report` -> FastAPI (`/api/v1/reports`) masks PII, runs extraction + location-gated deduplication, and queues incidents by SLA (`P0 15m` -> `P3 12h`) -> Control Room (`/control`) & Live Map (`/map`) enable verified triage, AI Command Copilot queries, 24h analytics, evacuations, and team/resource dispatch -> Trust Center (`/trust`) evaluates accuracy and safety across `core`, `heldout` (54), and `dev` (50) splits.
+- **Assumptions Made:**
+  - CrisisSense is a **decision-support platform**, not a replacement for official emergency hotlines (`112` / `1070` / `108`).
+  - Unverified text locations remain withheld or marked approximate until an operator or GPS/gazetteer check confirms coordinates.
+  - Free-tier cloud deployments (`CRISISSENSE_DEMO=0` on Render) auto-seed operational sample data on container restart while keeping demo login credentials disabled.
+
+---
+
 ## Quickstart
 
 ```bash
