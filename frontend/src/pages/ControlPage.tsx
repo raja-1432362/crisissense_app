@@ -64,7 +64,7 @@ interface HandoverItem {
 
 export default function ControlPage() {
   const [auth, setAuthState] = useState(getAuth());
-  const [tab, setTab] = useState<'queue' | 'analytics' | 'advisories' | 'copilot' | 'sms' | 'approvals' | 'handovers' | 'resources' | 'teams'>('queue');
+  const [tab, setTab] = useState<'queue' | 'analytics' | 'advisories' | 'evacuation' | 'copilot' | 'sms' | 'approvals' | 'handovers' | 'resources' | 'teams'>('queue');
   const [sim, setSim] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -83,6 +83,12 @@ export default function ControlPage() {
   const [hoShift, setHoShift] = useState('Day-to-Night');
   const [hoSummary, setHoSummary] = useState('');
   const [resources, setResources] = useState<{ id: string; name: string; type: string; availability: string; capacity: number | null; source: string; stale: boolean }[]>([]);
+  const [evacuations, setEvacuations] = useState<{ id: string; zone: string; pickup_point: string; destination_shelter: string; people_count: number | null; vulnerable_notes: string; transport_needed: string; status: string; approved_by: string | null }[]>([]);
+  const [evacZone, setEvacZone] = useState('Coastal & Riverine Zone');
+  const [evacPickup, setEvacPickup] = useState('');
+  const [evacDest, setEvacDest] = useState('');
+  const [evacCount, setEvacCount] = useState('');
+  const [evacVuln, setEvacVuln] = useState('');
   const [resFilter, setResFilter] = useState<'all' | 'hospital' | 'shelter' | 'supply'>('all');
   const [nightSim, setNightSim] = useState<{ cursor: number; total: number; currentClockIst: string; phase: string; speed: number; playing: boolean; completed: boolean } | null>(null);
   const [weather, setWeather] = useState<{ label: string; temperature_c: number | null; wind_kmh: number | null; precipitation_mm: number | null; pressure_hpa?: number | null; flood_risk?: string; source: string } | null>(null);
@@ -142,6 +148,7 @@ export default function ControlPage() {
     }
     if (tab === 'analytics') apiFetch<typeof analytics>('/analytics/overview').then(setAnalytics).catch(() => {});
     if (tab === 'advisories') apiFetch<{ items: typeof advisories }>('/advisories').then((r) => setAdvisories(r.items)).catch(() => {});
+    if (tab === 'evacuation') apiFetch<{ items: typeof evacuations }>('/evacuations').then((r) => setEvacuations(r.items)).catch(() => {});
     if (tab === 'approvals') apiFetch<{ items: ApprovalItem[] }>('/approvals?status=pending').then((r) => setApprovals(r.items)).catch(() => {});
     if (tab === 'handovers') apiFetch<{ items: HandoverItem[] }>('/handovers').then((r) => setHandovers(r.items)).catch(() => {});
     if (tab === 'resources') apiFetch<{ items: typeof resources }>('/resources').then((r) => setResources(r.items)).catch(() => {});
@@ -289,7 +296,7 @@ export default function ControlPage() {
 
           {/* Tabs */}
           <div className="flex flex-wrap gap-2 mb-6 border-b border-white/15 pb-4">
-            {(['queue', 'analytics', 'advisories', 'copilot', 'sms', 'approvals', 'handovers', 'resources', 'teams'] as const).map((t) => (
+            {(['queue', 'analytics', 'advisories', 'evacuation', 'copilot', 'sms', 'approvals', 'handovers', 'resources', 'teams'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -1168,6 +1175,120 @@ export default function ControlPage() {
                           {a.headline_bn && <div>বাংলা: {a.headline_bn}</div>}
                         </div>
                       )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'evacuation' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await apiFetch('/evacuations', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      zone: evacZone,
+                      pickup_point: evacPickup,
+                      destination_shelter: evacDest,
+                      people_count: evacCount ? Number(evacCount) : null,
+                      vulnerable_notes: evacVuln,
+                      incident_id: selectedId,
+                    }),
+                  });
+                  setEvacPickup('');
+                  setEvacDest('');
+                  setEvacCount('');
+                  setEvacVuln('');
+                  const res = await apiFetch<{ items: typeof evacuations }>('/evacuations');
+                  setEvacuations(res.items);
+                  setMsg('Evacuation request logged.');
+                }}
+                className="lg:col-span-5 border border-white/20 p-6 space-y-4 bg-black"
+              >
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ EVACUATION_&_VULNERABLE_ASSIST ]</span>
+                <input
+                  type="text"
+                  required
+                  value={evacZone}
+                  onChange={(e) => setEvacZone(e.target.value)}
+                  placeholder="Zone / District"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={evacPickup}
+                  onChange={(e) => setEvacPickup(e.target.value)}
+                  placeholder="Pickup Point / Village / Landmark *"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={evacDest}
+                  onChange={(e) => setEvacDest(e.target.value)}
+                  placeholder="Destination Shelter / Hospital *"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={evacCount}
+                  onChange={(e) => setEvacCount(e.target.value)}
+                  placeholder="People Count (optional)"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <input
+                  type="text"
+                  value={evacVuln}
+                  onChange={(e) => setEvacVuln(e.target.value)}
+                  placeholder="Vulnerable persons / medical needs (elderly, infants, wheelchair)"
+                  className="w-full bg-black border border-white/25 px-3 py-2 text-[12px]"
+                />
+                <button type="submit" className="bg-[#AFDDFF] text-black px-4 py-2 text-[12px] uppercase">
+                  Create Evacuation Task
+                </button>
+              </form>
+
+              <div className="lg:col-span-7 border border-white/20 p-6 space-y-3 bg-black">
+                <span className="font-manrope text-[#AFDDFF] text-[13px] block">[ ACTIVE_EVACUATION_TASKS ({evacuations.length}) ]</span>
+                {evacuations.length === 0 ? (
+                  <p className="font-manrope text-[13px] text-white/50">No evacuation requests recorded yet.</p>
+                ) : (
+                  evacuations.map((ev) => (
+                    <div key={ev.id} className="border border-white/15 p-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-manrope text-[13px] text-white">
+                          {ev.pickup_point} → {ev.destination_shelter}
+                        </span>
+                        <span className="px-2 py-0.5 text-[11px] bg-[#AFDDFF] text-black uppercase">{ev.status}</span>
+                      </div>
+                      <div className="font-manrope text-[11px] text-white/60">
+                        Zone: {ev.zone} · People: {ev.people_count ?? 'unknown'}
+                        {ev.vulnerable_notes ? ` · Vulnerable: ${ev.vulnerable_notes}` : ''}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {(['approved', 'in_transit', 'completed', 'cancelled'] as const).map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={async () => {
+                              await apiFetch(`/evacuations/${ev.id}/status`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ status: st }),
+                              });
+                              const res = await apiFetch<{ items: typeof evacuations }>('/evacuations');
+                              setEvacuations(res.items);
+                            }}
+                            className="border border-white/25 px-2.5 py-1 text-[11px] hover:border-[#AFDDFF]"
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ))
                 )}

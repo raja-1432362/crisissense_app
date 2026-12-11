@@ -492,3 +492,21 @@ class ResourceAllocation(Base):
     reason: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EvacuationRequest(Base):
+    """Evacuation & vulnerable-person transport coordination (spec §16)."""
+
+    __tablename__ = "evacuation_requests"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id"), nullable=True, index=True)
+    zone: Mapped[str] = mapped_column(String(120))
+    pickup_point: Mapped[str] = mapped_column(String(200))
+    destination_shelter: Mapped[str] = mapped_column(String(200))
+    people_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    vulnerable_notes: Mapped[str] = mapped_column(String(300), default="")
+    transport_needed: Mapped[str] = mapped_column(String(60), default="boat_or_bus")
+    status: Mapped[str] = mapped_column(String(24), default="requested", index=True)  # requested|approved|in_transit|completed|cancelled
+    requested_by: Mapped[str] = mapped_column(String(80))
+    approved_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

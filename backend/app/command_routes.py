@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import SessionLocal, get_db
 from .deps import require
-from .models import Advisory, ApprovalRequest, Incident, Report, Resource, User
+from .models import Advisory, ApprovalRequest, EvacuationRequest, Incident, Report, Resource, User
 from .mongo_store import mirror_document
 from .schemas import ReportIn
 from .services.audit import add_audit
@@ -302,6 +302,88 @@ def analytics_overview(
 
     series = [{"hour": k, **v} for k, v in buckets.items()]
     return {"total_live": len(rows), "by_priority": by_priority, "hourly": series}
+
+
+class EvacuationIn(BaseModel):
+    incident_id: str | None = None
+    zone: str = Field(min_length=2, max_length=120)
+    pickup_point: str = Field(min_length=2, max_length=200)
+    destination_shelter: str = Field(min_length=2, max_length=200)
+    people_count: int | None = Field(default=None, ge=1, le=5000)
+    vulnerable_notes: str = Field(default="", max_length=300)
+    transport_needed: str = Field(default="boat_or_bus", max_length=60)
+
+
+@command_router.get("/evacuations")
+def list_evacuations(
+    user: User = Depends(require("operator", "coordinator", "supervisor", "admin", "auditor")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    rows = db.execute(select(EvacuationRequest).order_by(EvacuationRequest.created_at.desc()).limit(100)).scalars().all()
+    return {
+        "items": [
+            {
+                "id": e.id,
+                "incident_id": e.incident_id,
+                "zone": e.zone,
+                "pickup_point": e.pickup_point,
+                "destination_shelter": e.destination_shelter,
+                "people_count": e.people_count,
+                "vulnerable_notes": e.vulnerable_notes,
+                "transport_needed": e.transport_needed,
+                "status": e.status,
+                "requested_by": e.requested_by,
+                "approved_by": e.approved_by,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in rows
+        ]
+    }
+
+
+@command_router.post("/evacuations", status_code=201)
+def create_evacuation(
+    body: EvacuationIn,
+    user: User = Depends(require("operator", "coordinator", "supervisor", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ev = EvacuationRequest(
+        incident_id=body.incident_id,
+        zone=body.zone.strip(),
+        pickup_point=body.pickup_point.strip(),
+        destination_shelter=body.destination_shelter.strip(),
+        people_count=body.people_count,
+        vulnerable_notes=body.vulnerable_notes.strip(),
+        transport_needed=body.transport_needed.strip(),
+        status="requested",
+        requested_by=user.username,
+    )
+    db.add(ev)
+    db.flush()
+    add_audit(db, user.username, "evacuation.requested", "evacuation", ev.id, detail={"zone": ev.zone})
+    db.commit()
+    return {"id": ev.id, "status": ev.status}
+
+
+@command_router.patch("/evacuations/{evac_id}/status")
+def update_evacuation_status(
+    evac_id: str,
+    body: dict[str, Any],
+    user: User = Depends(require("operator", "coordinator", "supervisor", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ev = db.get(EvacuationRequest, evac_id)
+    if not ev:
+        raise HTTPException(404, "Evacuation request not found")
+    new_status = str(body.get("status") or "")
+    if new_status not in ("approved", "in_transit", "completed", "cancelled"):
+        raise HTTPException(422, "Invalid evacuation status")
+    if new_status == "approved" and not ev.approved_by:
+        ev.approved_by = user.username
+    ev.status = new_status
+    add_audit(db, user.username, "evacuation.status_changed", "evacuation", ev.id, detail={"status": new_status})
+    db.commit()
+    return {"id": ev.id, "status": ev.status, "approved_by": ev.approved_by}
 
 
 @command_router.post("/sms-gateway", status_code=201)
