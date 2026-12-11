@@ -63,57 +63,58 @@ def seed_demo(db: Session) -> None:
                          supervisor="coordinator", created_by="DEMO SEED"),
         ])
 
-    if not db.execute(select(Incident).limit(1)).first():
-        demo_incidents = [
-            ("demo-inc-mumbai", "flood", "critical", "Maharashtra / Mumbai", 19.0760, 72.8777, "Mumbai Kurla Ward",
-             "DEMO: Severe waterlogging in Kurla, 6 residents trapped on ground floor, urgent boat rescue needed.", 2),
-            ("demo-inc-haldia", "cyclone", "critical", "West Bengal / Haldia", 22.0667, 88.0698, "Haldia Sector B",
-             "DEMO: Roof collapse and flooding near Haldia Sector B, 4 people stranded with 1 injured.", 4),
-            ("demo-inc-chennai", "flood", "high", "Tamil Nadu / Chennai", 13.0827, 80.2707, "Chennai Velachery",
-             "DEMO: Water entering low-lying homes in Velachery, elderly family needs evacuation.", 6),
-            ("demo-inc-guwahati", "landslide", "high", "Assam / Guwahati", 26.1445, 91.7362, "Guwahati Dispur Hill",
-             "DEMO: Road blocked by mudslide near Dispur, ambulance access obstructed.", 8),
-            ("demo-inc-delhi", "fire", "medium", "Delhi NCR", 28.6139, 77.2090, "New Delhi Industrial Area",
-             "DEMO: Transformer fire contained, backup generator and water tanker requested.", 10),
-            ("demo-inc-puri", "other", "low", "Odisha / Puri", 19.8135, 85.8312, "Puri Coast Road",
-             "DEMO: Requesting location of nearest open cyclone relief shelter and drinking water.", 12),
-        ]
-        for idx, (key, cat, prio, reg, lat, lon, lbl, text, hrs_ago) in enumerate(demo_incidents):
-            rep = Report(
+    demo_incidents = [
+        ("demo-inc-mumbai", "flood", "critical", "Maharashtra / Mumbai", 19.0760, 72.8777, "Mumbai Kurla Ward",
+         "DEMO: Severe waterlogging in Kurla, 6 residents trapped on ground floor, urgent boat rescue needed.", 2),
+        ("demo-inc-haldia", "cyclone", "critical", "West Bengal / Haldia", 22.0667, 88.0698, "Haldia Sector B",
+         "DEMO: Roof collapse and flooding near Haldia Sector B, 4 people stranded with 1 injured.", 4),
+        ("demo-inc-chennai", "flood", "high", "Tamil Nadu / Chennai", 13.0827, 80.2707, "Chennai Velachery",
+         "DEMO: Water entering low-lying homes in Velachery, elderly family needs evacuation.", 6),
+        ("demo-inc-guwahati", "landslide", "high", "Assam / Guwahati", 26.1445, 91.7362, "Guwahati Dispur Hill",
+         "DEMO: Road blocked by mudslide near Dispur, ambulance access obstructed.", 8),
+        ("demo-inc-delhi", "fire", "medium", "Delhi NCR", 28.6139, 77.2090, "New Delhi Industrial Area",
+         "DEMO: Transformer fire contained, backup generator and water tanker requested.", 10),
+        ("demo-inc-puri", "other", "low", "Odisha / Puri", 19.8135, 85.8312, "Puri Coast Road",
+         "DEMO: Requesting location of nearest open cyclone relief shelter and drinking water.", 12),
+    ]
+    for idx, (key, cat, prio, reg, lat, lon, lbl, text, hrs_ago) in enumerate(demo_incidents):
+        if db.execute(select(Report).where(Report.idempotency_key == key)).first():
+            continue
+        rep = Report(
                 idempotency_key=key,
                 original_text=text,
                 language="en",
                 processing_state="complete",
-                receipt_ref=f"CS-DEMO-{100 + idx}",
-                submitted_at=now - timedelta(hours=hrs_ago),
+            receipt_ref=f"CS-DEMO-{100 + idx}",
+            submitted_at=now - timedelta(hours=hrs_ago),
+        )
+        db.add(rep)
+        db.flush()
+        db.add(
+            Location(
+                report_id=rep.id,
+                role="incident",
+                label=lbl,
+                lat=lat,
+                lon=lon,
+                geometry_type="point",
+                status="confirmed",
+                method="demo_seed",
+                confidence=0.95,
             )
-            db.add(rep)
-            db.flush()
-            db.add(
-                Location(
-                    report_id=rep.id,
-                    role="incident",
-                    label=lbl,
-                    lat=lat,
-                    lon=lon,
-                    geometry_type="point",
-                    status="confirmed",
-                    method="demo_seed",
-                    confidence=0.95,
-                )
+        )
+        db.add(
+            Incident(
+                primary_report_id=rep.id,
+                category=cat,
+                current_priority=prio,
+                status="triage",
+                region=reg,
+                is_simulated=False,
+                needs_human_verification=(prio == "critical"),
+                created_at=now - timedelta(hours=hrs_ago),
             )
-            db.add(
-                Incident(
-                    primary_report_id=rep.id,
-                    category=cat,
-                    current_priority=prio,
-                    status="triage",
-                    region=reg,
-                    is_simulated=False,
-                    needs_human_verification=(prio == "critical"),
-                    created_at=now - timedelta(hours=hrs_ago),
-                )
-            )
+        )
 
     if not db.execute(select(Advisory).limit(1)).first():
         db.add_all([
