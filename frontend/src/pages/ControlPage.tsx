@@ -92,6 +92,7 @@ export default function ControlPage() {
   const [advHeadBn, setAdvHeadBn] = useState('');
   const [sitrep, setSitrep] = useState<string | null>(null);
   const [chatQ, setChatQ] = useState('');
+  const [chatOpen, setChatOpen] = useState(false);
   const [chatHistory, setChatHistory] = useState<{ q: string; a: string; provider: string }[]>([]);
   const [smsSender, setSmsSender] = useState('+919876543210');
   const [smsBody, setSmsBody] = useState('');
@@ -185,6 +186,14 @@ export default function ControlPage() {
             <span className="font-manrope text-[13px] text-[#AFDDFF]">
               {auth.user} ({auth.role})
             </span>
+            <button
+              type="button"
+              onClick={() => setChatOpen((v) => !v)}
+              className="border border-[#AFDDFF] text-[#AFDDFF] px-3 py-1.5 font-manrope text-[12px] flex items-center gap-1.5 hover:bg-[#AFDDFF] hover:text-black transition-colors"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              AI Chat
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -873,6 +882,22 @@ export default function ControlPage() {
                   <div className="flex gap-2">
                     <button
                       type="button"
+                      onClick={() => {
+                        const rows = [
+                          ['hour', 'critical', 'high', 'medium', 'low', 'total'].join(','),
+                          ...analytics.hourly.map((h) => [h.hour, h.critical, h.high, h.medium, h.low, h.total].join(',')),
+                        ].join('\n');
+                        const a = document.createElement('a');
+                        a.href = URL.createObjectURL(new Blob([rows], { type: 'text/csv' }));
+                        a.download = `crisissense-24h-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+                        a.click();
+                      }}
+                      className="px-3 py-1 text-[12px] border border-[#AFDDFF] text-[#AFDDFF] hover:bg-[#AFDDFF] hover:text-black transition-colors"
+                    >
+                      Export CSV
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setChartMode('line')}
                       className={`px-3 py-1 text-[12px] border ${chartMode === 'line' ? 'bg-[#AFDDFF] text-black border-[#AFDDFF]' : 'border-white/20 text-white/70'}`}
                     >
@@ -1177,6 +1202,55 @@ export default function ControlPage() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+          {chatOpen && (
+            <div className="fixed bottom-5 right-5 z-50 w-[min(400px,92vw)] border border-[#AFDDFF] bg-black p-4 space-y-3 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/15 pb-2">
+                <span className="font-manrope text-[#AFDDFF] text-[12px]">[ AI_COMMAND_COPILOT // LIVE_DB ]</span>
+                <button type="button" onClick={() => setChatOpen(false)} className="text-[11px] border border-white/25 px-2 py-0.5">
+                  Close
+                </button>
+              </div>
+              <div className="max-h-56 overflow-y-auto space-y-2">
+                {chatHistory.length === 0 ? (
+                  <p className="font-manrope text-[12px] text-white/50">
+                    Ask about unclaimed criticals, active incidents, or resource readiness. Grounded strictly in live DB facts.
+                  </p>
+                ) : (
+                  chatHistory.map((c, idx) => (
+                    <div key={idx} className="border border-white/15 p-2.5 space-y-1">
+                      <div className="font-manrope text-[11px] text-[#AFDDFF]">Q: {c.q}</div>
+                      <div className="font-manrope text-[12px] text-white whitespace-pre-wrap">{c.a}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!chatQ.trim()) return;
+                  const q = chatQ;
+                  setChatQ('');
+                  const res = await apiFetch<{ answer: string; provider: string }>('/command/chat', {
+                    method: 'POST',
+                    body: JSON.stringify({ question: q }),
+                  });
+                  setChatHistory((h) => [...h, { q, a: res.answer, provider: res.provider }]);
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={chatQ}
+                  onChange={(e) => setChatQ(e.target.value)}
+                  placeholder="Ask Command Copilot..."
+                  className="flex-1 bg-black border border-white/25 px-2.5 py-1.5 text-[12px]"
+                />
+                <button type="submit" className="bg-[#AFDDFF] text-black px-3 py-1.5 text-[12px]">
+                  Ask
+                </button>
+              </form>
             </div>
           )}
         </>
