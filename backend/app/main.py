@@ -71,14 +71,14 @@ async def guard(request: Request, call_next: Callable[[Request], Awaitable[Respo
         q.append(now)
     resp = await call_next(request)
     resp.headers["X-Content-Type-Options"] = "nosniff"
-    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Permissions-Policy"] = "microphone=(self), geolocation=(self), camera=()"
     resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     resp.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
-        "img-src 'self' data: blob: https://*.googleusercontent.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org; "
+        "img-src 'self' data: blob: https://*.googleusercontent.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org https://server.arcgisonline.com; "
         "media-src 'self' blob: https://d8j0ntlcm91z4.cloudfront.net; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://db.onlinewebfonts.com; "
         "font-src 'self' https://fonts.gstatic.com https://db.onlinewebfonts.com data:; "

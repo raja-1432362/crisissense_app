@@ -7,7 +7,7 @@ def test_security_headers_present_on_health(client):
     assert r.status_code == 200
     assert r.headers.get("X-Content-Type-Options") == "nosniff"
     assert r.headers.get("X-Frame-Options") == "DENY"
-    assert r.headers.get("Referrer-Policy") == "no-referrer"
+    assert r.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
     assert r.headers.get("Strict-Transport-Security") == "max-age=31536000; includeSubDomains"
     assert "default-src 'self'" in (r.headers.get("Content-Security-Policy") or "")
     assert "microphone=(self)" in (r.headers.get("Permissions-Policy") or "")

@@ -65,9 +65,9 @@ export default function MapPage() {
       zoomControl: true,
       preferCanvas: true,
     });
-    const baseTile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 18,
+    const baseTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      maxZoom: 19,
       updateWhenIdle: true,
     }).addTo(map);
     const layer = L.layerGroup().addTo(map);
@@ -95,9 +95,9 @@ export default function MapPage() {
       map.removeLayer(tileLayerRef.current);
     }
     const urls: Record<'road' | 'sat' | 'topo', { url: string; attr: string }> = {
-      road: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap contributors' },
+      road: { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attr: '&copy; OpenStreetMap &copy; CARTO' },
       sat: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: '&copy; Esri World Imagery' },
-      topo: { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', attr: '&copy; OpenTopoMap' },
+      topo: { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attr: '&copy; OpenStreetMap &copy; CARTO' },
     };
     const cfg = urls[tileMode];
     tileLayerRef.current = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 18, updateWhenIdle: true }).addTo(map);
