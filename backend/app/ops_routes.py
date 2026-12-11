@@ -770,6 +770,9 @@ def trust_evaluate(user: User = Depends(require("admin", "auditor", "supervisor"
     return run_trust_evaluation()
 
 
+_TTS_CACHE: dict[tuple[str, str], bytes] = {}
+
+
 @ops_router.get("/tts")
 def text_to_speech(text: str, lang: str = "en") -> Response:
     """Server-side multilingual TTS fallback (EN, BN, HI) for browsers without local OS voices."""
@@ -779,12 +782,18 @@ def text_to_speech(text: str, lang: str = "en") -> Response:
     snippet = text.strip()[:500]
     if not snippet:
         raise HTTPException(422, "text is required")
+    key = (tts_lang, snippet)
+    if key in _TTS_CACHE:
+        return Response(content=_TTS_CACHE[key], media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=3600"})
     buf = io.BytesIO()
     try:
         gTTS(text=snippet, lang=tts_lang, tld="co.in" if tts_lang == "en" else "com").write_to_fp(buf)
     except Exception as exc:
         raise HTTPException(503, f"TTS unavailable: {type(exc).__name__}") from exc
-    return Response(content=buf.getvalue(), media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=3600"})
+    data = buf.getvalue()
+    if len(_TTS_CACHE) < 64:
+        _TTS_CACHE[key] = data
+    return Response(content=data, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @ops_router.get("/banners")

@@ -49,6 +49,7 @@ export default function ReportPage() {
   const [lowData, setLowData] = useState(false);
   const [recording, setRecording] = useState(false);
   const [dictating, setDictating] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [items, setItems] = useState<OutboxItem[]>([]);
@@ -138,7 +139,7 @@ export default function ReportPage() {
     return () => window.removeEventListener('online', onOnline);
   }, []);
 
-  const readAloud = (msg: string) => {
+  const stopAllSpeech = () => {
     if (ttsAudioRef.current) {
       ttsAudioRef.current.pause();
       ttsAudioRef.current = null;
@@ -146,9 +147,22 @@ export default function ReportPage() {
     if (window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
+    setSpeaking(false);
+  };
+
+  const readAloud = (msg: string) => {
+    if (speaking) {
+      stopAllSpeech();
+      return;
+    }
+    stopAllSpeech();
+    setSpeaking(true);
 
     const speakFallback = () => {
-      if (!window.speechSynthesis) return;
+      if (!window.speechSynthesis) {
+        setSpeaking(false);
+        return;
+      }
       const u = new SpeechSynthesisUtterance(msg);
       const targetLang = { en: 'en-IN', bn: 'bn-IN', hi: 'hi-IN', 'bn-Latn': 'bn-IN' }[lang];
       u.lang = targetLang;
@@ -158,6 +172,8 @@ export default function ReportPage() {
         voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
         voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
       if (match) u.voice = match;
+      u.onend = () => setSpeaking(false);
+      u.onerror = () => setSpeaking(false);
       window.speechSynthesis.speak(u);
     };
 
@@ -166,6 +182,8 @@ export default function ReportPage() {
     if (navigator.onLine) {
       const audio = new Audio(`${API_BASE}/tts?lang=${encodeURIComponent(ttsLang)}&text=${encodeURIComponent(spokenText)}`);
       ttsAudioRef.current = audio;
+      audio.onended = () => setSpeaking(false);
+      audio.onerror = () => speakFallback();
       audio.play().catch(() => speakFallback());
     } else {
       speakFallback();
@@ -361,10 +379,12 @@ export default function ReportPage() {
           <button
             type="button"
             onClick={() => readAloud(`${tr(lang, 'tagline')}. ${tr(lang, 'text_hint')}`)}
-            className="border border-white/25 px-3 py-2 font-manrope text-[13px] flex items-center gap-2 hover:border-[#AFDDFF]"
+            className={`border px-3 py-2 font-manrope text-[13px] flex items-center gap-2 transition-colors ${
+              speaking ? 'border-[#AFDDFF] bg-[#AFDDFF] text-black' : 'border-white/25 hover:border-[#AFDDFF]'
+            }`}
           >
-            <Volume2 className="w-4 h-4 text-[#AFDDFF]" />
-            {tr(lang, 'read_aloud')}
+            <Volume2 className={`w-4 h-4 ${speaking ? 'text-black' : 'text-[#AFDDFF]'}`} />
+            {speaking ? 'Stop reading' : tr(lang, 'read_aloud')}
           </button>
           <button
             type="button"
