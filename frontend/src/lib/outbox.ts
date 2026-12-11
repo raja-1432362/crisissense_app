@@ -64,4 +64,5 @@ async function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => ID
 
 export const putOutboxItem = (item: OutboxItem) => tx('readwrite', (s) => s.put(item));
 export const allOutboxItems = () => tx<OutboxItem[]>('readonly', (s) => s.getAll());
+export const delOutboxItem = (id: string) => tx('readwrite', (s) => s.delete(id));
 export const clearOutboxItems = () => tx('readwrite', (s) => s.clear());

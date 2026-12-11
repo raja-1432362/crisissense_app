@@ -4,7 +4,7 @@ import { PageShell } from '../components/PageShell';
 import { API_BASE, apiFetch, getAuth, setAuth } from '../lib/api';
 import { isFirebaseConfigured, signInWithGoogleFirebase } from '../lib/firebase';
 import { LANGS, LangCode, tr } from '../lib/i18n';
-import { OutboxItem, allOutboxItems, clearOutboxItems, putOutboxItem } from '../lib/outbox';
+import { OutboxItem, allOutboxItems, clearOutboxItems, delOutboxItem, putOutboxItem } from '../lib/outbox';
 
 interface Candidate {
   id: string;
@@ -57,6 +57,7 @@ export default function ReportPage() {
   const [shelters, setShelters] = useState<ShelterItem[]>([]);
   const [banners, setBanners] = useState<{ id: string; message: string }[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [statusNotes, setStatusNotes] = useState<Record<string, string>>({});
   const [citizenUser, setCitizenUser] = useState(() => getAuth().user);
   const [error, setError] = useState('');
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -244,22 +245,34 @@ export default function ReportPage() {
   };
 
   const searchPlaces = async () => {
-    if (!clue.trim()) return;
+    setError('');
+    if (!clue.trim()) {
+      setError('Enter a city, village, or landmark name to search.');
+      return;
+    }
     try {
       const r = await fetch(`${API_BASE}/location-candidates?q=${encodeURIComponent(clue)}`);
       const d = await r.json();
       setCandidates(d.candidates || []);
       setSelectedPlace(null);
+      if (!d.candidates || d.candidates.length === 0) {
+        setError('No matching place found in gazetteer. Your written description will still be saved.');
+      }
     } catch {
       setError('Offline: place search unavailable. Your written description will be saved.');
     }
   };
 
   const captureGps = () => {
-    navigator.geolocation?.getCurrentPosition(
+    if (!navigator.geolocation) {
+      setGpsStatus('Geolocation is not supported by this browser.');
+      return;
+    }
+    setGpsStatus('Requesting GPS...');
+    navigator.geolocation.getCurrentPosition(
       (p) => {
         setGps({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy_m: p.coords.accuracy });
-        setGpsStatus('Phone location captured.');
+        setGpsStatus(`Phone location captured (${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}).`);
       },
       () => setGpsStatus('Could not get GPS. Please describe a nearby landmark.'),
       { enableHighAccuracy: true, timeout: 12000 }
@@ -306,55 +319,116 @@ export default function ReportPage() {
   };
 
   const checkStatus = async (item: OutboxItem) => {
-    if (!item.receipt) return;
+    if (!item.receipt) {
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Saved locally only — sync when online to check server status.' }));
+      return;
+    }
+    setStatusNotes((p) => ({ ...p, [item.id]: 'Checking server status...' }));
     try {
       const r = await fetch(`${API_BASE}/reports/${item.receipt.report_id}`, {
         headers: { 'X-Report-Token': item.receipt.token },
       });
-      if (!r.ok) return;
+      if (!r.ok) {
+        setStatusNotes((p) => ({ ...p, [item.id]: `Server returned ${r.status} (report may have been deleted).` }));
+        return;
+      }
       const b = await r.json();
       item.state = ['processing', 'under_review', 'action_recorded'].includes(b.state) ? b.state : 'received';
       item.followUps = b.follow_up_questions;
       item.clarifications = b.clarifications;
       await putOutboxItem(item);
       await loadOutbox();
+      setStatusNotes((p) => ({
+        ...p,
+        [item.id]: `Status: ${item.state} · Location: ${b.incident_location_status} · Checked ${new Date().toLocaleTimeString()}`,
+      }));
     } catch {
-      /* offline */
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Offline: could not reach server.' }));
     }
   };
 
   const sendUpdate = async (item: OutboxItem, kind: 'safe' | 'update', msg: string) => {
     if (!item.receipt) return;
-    await fetch(`${API_BASE}/reports/${item.receipt.report_id}/updates`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Report-Token': item.receipt.token },
-      body: JSON.stringify({ kind, text: msg }),
-    });
-    await checkStatus(item);
+    try {
+      const r = await fetch(`${API_BASE}/reports/${item.receipt.report_id}/updates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Report-Token': item.receipt.token },
+        body: JSON.stringify({ kind, text: msg }),
+      });
+      if (!r.ok) throw new Error('Update failed');
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Update sent to control room.' }));
+      await checkStatus(item);
+    } catch {
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Failed to send update.' }));
+    }
   };
 
   const replyClarification = async (item: OutboxItem, clarificationId: string) => {
     const val = (replyDrafts[clarificationId] || '').trim();
     if (!item.receipt || !val) return;
-    await fetch(`${API_BASE}/reports/${item.receipt.report_id}/clarifications/reply`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Report-Token': item.receipt.token },
-      body: JSON.stringify({ clarification_id: clarificationId, text: val }),
-    });
-    setReplyDrafts((prev) => ({ ...prev, [clarificationId]: '' }));
-    await checkStatus(item);
+    try {
+      const r = await fetch(`${API_BASE}/reports/${item.receipt.report_id}/clarifications/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Report-Token': item.receipt.token },
+        body: JSON.stringify({ clarification_id: clarificationId, text: val }),
+      });
+      if (!r.ok) throw new Error('Reply failed');
+      setReplyDrafts((prev) => ({ ...prev, [clarificationId]: '' }));
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Reply sent.' }));
+      await checkStatus(item);
+    } catch {
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Failed to send reply.' }));
+    }
   };
 
   const exportData = async (item: OutboxItem) => {
     if (!item.receipt) return;
-    const r = await fetch(`${API_BASE}/me/data-requests`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Report-Token': item.receipt.token },
-      body: JSON.stringify({ kind: 'export', report_id: item.receipt.report_id }),
-    });
-    if (r.ok) {
-      alert(JSON.stringify(await r.json(), null, 2));
+    try {
+      const r = await fetch(`${API_BASE}/me/data-requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Report-Token': item.receipt.token },
+        body: JSON.stringify({ kind: 'export', report_id: item.receipt.report_id }),
+      });
+      if (!r.ok) {
+        setStatusNotes((p) => ({ ...p, [item.id]: `Export failed (${r.status}).` }));
+        return;
+      }
+      const data = await r.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `crisissense-report-${item.receipt.ref || item.id.slice(0, 8)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Report JSON downloaded.' }));
+    } catch {
+      setStatusNotes((p) => ({ ...p, [item.id]: 'Export failed.' }));
     }
+  };
+
+  const deleteReport = async (item: OutboxItem) => {
+    if (!confirm('Delete this report from this device' + (item.receipt ? ' and request server deletion?' : '?'))) return;
+    if (item.receipt && navigator.onLine) {
+      try {
+        const r = await fetch(`${API_BASE}/me/data-requests`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Report-Token': item.receipt.token },
+          body: JSON.stringify({ kind: 'deletion', report_id: item.receipt.report_id }),
+        });
+        if (r.ok) {
+          const d = await r.json();
+          if (d.status === 'blocked_legal_hold') {
+            setStatusNotes((p) => ({ ...p, [item.id]: 'Cannot delete: report is under a legal hold.' }));
+            return;
+          }
+        }
+      } catch {
+        /* still allow local removal if offline */
+      }
+    }
+    await delOutboxItem(item.id);
+    await loadOutbox();
   };
 
   return (
@@ -591,6 +665,19 @@ export default function ReportPage() {
                     </div>
                     <p className="font-manrope text-[12px] text-white/60">{tr(lang, item.state)}</p>
                     <p className="font-manrope text-[13px] text-white">{item.payload.text.slice(0, 140)}</p>
+                    {statusNotes[item.id] && (
+                      <p className="font-manrope text-[12px] text-[#AFDDFF]">{statusNotes[item.id]}</p>
+                    )}
+                    {item.followUps && item.followUps.length > 0 && (
+                      <div className="border-t border-white/10 pt-2">
+                        <span className="font-manrope text-[11px] text-white/60 block">Follow-up questions:</span>
+                        <ul className="list-disc pl-4 font-manrope text-[12px] text-white/80">
+                          {item.followUps.map((q, qi) => (
+                            <li key={qi}>{q}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     {item.clarifications && item.clarifications.length > 0 && (
                       <div className="border-t border-white/10 pt-2 space-y-2">
@@ -619,31 +706,40 @@ export default function ReportPage() {
                       </div>
                     )}
 
-                    {item.receipt && (
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => checkStatus(item)}
-                          className="border border-white/25 px-2.5 py-1 text-[12px] hover:border-[#AFDDFF]"
-                        >
-                          {tr(lang, 'check')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => sendUpdate(item, 'safe', 'I am safe / help no longer needed')}
-                          className="border border-white/25 px-2.5 py-1 text-[12px] hover:border-[#AFDDFF]"
-                        >
-                          {tr(lang, 'mark_safe')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => exportData(item)}
-                          className="border border-white/25 px-2.5 py-1 text-[12px] hover:border-[#AFDDFF]"
-                        >
-                          {tr(lang, 'export_data')}
-                        </button>
-                      </div>
-                    )}
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      {item.receipt && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => checkStatus(item)}
+                            className="border border-[#AFDDFF]/60 text-[#AFDDFF] px-2.5 py-1 text-[12px] hover:bg-[#AFDDFF] hover:text-black"
+                          >
+                            {tr(lang, 'check')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => sendUpdate(item, 'safe', 'I am safe / help no longer needed')}
+                            className="border border-white/25 px-2.5 py-1 text-[12px] hover:border-[#AFDDFF]"
+                          >
+                            {tr(lang, 'mark_safe')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => exportData(item)}
+                            className="border border-white/25 px-2.5 py-1 text-[12px] hover:border-[#AFDDFF]"
+                          >
+                            {tr(lang, 'export_data')}
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => deleteReport(item)}
+                        className="border border-red-500/50 text-red-400 px-2.5 py-1 text-[12px] hover:bg-red-500/20"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
